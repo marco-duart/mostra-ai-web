@@ -3,7 +3,7 @@
 > **Fases:** F2b · F3 (categorias/produtos pelo Core, sem mudança de tela relevante) · F4 ("Estamos
 > contratando") · **Depende de:** `mostra-ai-server` F2b · **Data:** 25/11/2026
 >
-> Leia antes: `../maaxis-core/docs/CONTRATO-INTEGRACAO.md` §2.3, §3, §9 e
+> Leia antes: `../maaxis-core-server/docs/CONTRATO-INTEGRACAO.md` §2.3, §3, §9 e
 > `../mostra-ai-server/REESTRUTURACAO-ECOSSISTEMA.md`.
 
 ---
