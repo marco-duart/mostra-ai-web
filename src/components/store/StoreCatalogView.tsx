@@ -10,7 +10,8 @@ import { ContactForm } from "@/components/store/ContactForm";
 import { LogoSpinner } from "@/components/ui/LogoSpinner";
 import { useStoreCatalog } from "@/hooks/useStoreCatalog";
 import { getStoreThemeVars, resolveCatalogLabel } from "@/utils/format";
-import { NotFoundPage } from "@/pages/NotFoundPage";
+import { AccountPill } from "@/components/store/AccountPill";
+import { StoreUnavailable } from "@/components/store/StoreUnavailable";
 
 const CenterState = styled("div", {
   display: "grid",
@@ -19,17 +20,6 @@ const CenterState = styled("div", {
   padding: "$5",
   textAlign: "center",
   color: "$textMuted",
-});
-
-const Banner = styled("div", {
-  margin: "$4",
-  padding: "$4",
-  borderRadius: "$md",
-  backgroundColor: "rgba(245,158,11,0.12)",
-  border: "1px solid rgba(245,158,11,0.35)",
-  color: "$warning",
-  fontSize: "$sm",
-  textAlign: "center",
 });
 
 const ScheduleLink = styled(Link, {
@@ -49,6 +39,8 @@ interface Props {
   slug: string | undefined;
   /** Renderizado fixo no rodapé, abaixo do catálogo - usado pelo botão "Chamar garçom" na página de mesa. */
   footer?: ReactNode;
+  /** Mostra o "Entrar" discreto no topo (some na página de mesa, onde ninguém precisa entrar). */
+  showAccount?: boolean;
 }
 
 /**
@@ -57,7 +49,7 @@ interface Props {
  * (/:slug/mesa/:token), que renderiza o mesmo catálogo com um botão extra
  * de "Chamar garçom" fixo no rodapé.
  */
-export function StoreCatalogView({ slug, footer }: Props) {
+export function StoreCatalogView({ slug, footer, showAccount = true }: Props) {
   const state = useStoreCatalog(slug);
 
   const themeVars = useMemo(() => {
@@ -77,12 +69,12 @@ export function StoreCatalogView({ slug, footer }: Props) {
   if (state.status === "loading") {
     return (
       <CenterState>
-        <LogoSpinner label="Carregando cardapio..." />
+        <LogoSpinner label="Carregando cardápio..." />
       </CenterState>
     );
   }
   if (state.status === "not_found") {
-    return <NotFoundPage />;
+    return <StoreUnavailable />;
   }
   if (state.status === "error") {
     return (
@@ -95,7 +87,7 @@ export function StoreCatalogView({ slug, footer }: Props) {
     );
   }
 
-  const { store, current_location, locations, menu, message } = state.data;
+  const { store, current_location, locations, menu } = state.data;
   const catalogLabel = resolveCatalogLabel(
     store.offering_type,
     store.is_consumption,
@@ -106,11 +98,10 @@ export function StoreCatalogView({ slug, footer }: Props) {
   );
 
   return (
-    <div style={themeVars ?? undefined}>
+    <div style={{ ...(themeVars ?? {}), position: "relative" }}>
+      {showAccount ? <AccountPill /> : null}
       <PageContent>
         <StoreHeader store={store} isOpen={current_location?.is_open_now} />
-
-        {message && <Banner>{message}</Banner>}
 
         {hasServices && (
           <Section tight>

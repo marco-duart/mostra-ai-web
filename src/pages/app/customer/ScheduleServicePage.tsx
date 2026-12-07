@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import axios from "axios";
 import { Info, AlertTriangle, Instagram, MessageCircle } from "lucide-react";
 import { styled } from "@/theme/stitches.config";
 import { PageContent } from "@/components/layout/PageContent";
@@ -8,15 +7,21 @@ import { Section, SectionTitle, Card, Badge } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { FieldError, FieldGroup, FieldLabel, Input, Textarea } from "@/components/ui/Input";
 import { LogoSpinner } from "@/components/ui/LogoSpinner";
-import { NotFoundPage } from "@/pages/NotFoundPage";
+import { StoreUnavailable } from "@/components/store/StoreUnavailable";
 import { useStoreCatalog } from "@/hooks/useStoreCatalog";
 import { useAvailability } from "@/hooks/useAvailability";
-import { useClientRegisterMutation, useCreateAppointmentMutation } from "@/hooks/useClientAppointmentMutations";
-import { clearClientSession, getClientToken, getClientUser, setClientSession } from "@/lib/clientAuth";
-import { documentError } from "@/utils/document";
+import { useCreateAppointmentMutation } from "@/hooks/useClientAppointmentMutations";
+import { useAuth } from "@/contexts/AuthContext";
+import { clearPendingAction, peekPendingSchedule, savePendingAction } from "@/auth/pending-action";
+import { sessionStore } from "@/auth/storage";
+import {
+  appointmentErrorMessage,
+  buildAppointmentNotes,
+  checkContactPhone,
+  combineDateAndSlotToIso,
+} from "@/lib/schedule";
 import { formatWhatsappHref, getStoreThemeVars, instagramHref } from "@/utils/format";
 import type { Product } from "@/types/domain";
-import type { ClientUserSummary, DocumentType } from "@/types/client";
 
 type ServiceGroup = "schedulable" | "estimate";
 
@@ -53,16 +58,6 @@ function dateChipLabel(date: Date): string {
   tomorrow.setDate(tomorrow.getDate() + 1);
   if (date.getTime() === tomorrow.getTime()) return `Amanhã, ${dayMonth}`;
   return `${WEEKDAY_LABELS[date.getDay()]}, ${dayMonth}`;
-}
-
-/**
- * Combina data (YYYY-MM-DD) + horário de slot (HH:mm) num ISODateString,
- * tratando ambos como o mesmo "horário de parede" gravado em UTC - mesma
- * convenção usada em todo o resto do sistema (servidor e apps mobile). Ver
- * comentário em mostra-ai-server/src/public/store.service.ts.
- */
-function combineDateAndSlotToIso(dateParam: string, slotTime: string): string {
-  return `${dateParam}T${slotTime}:00.000Z`;
 }
 
 const NEXT_DAYS = nextDays(NEXT_DAYS_COUNT);
@@ -143,22 +138,6 @@ const Chip = styled("button", {
   },
 });
 
-const DocTypeRow = styled("div", {
-  display: "flex",
-  gap: "$2",
-  marginBottom: "$4",
-});
-
-const CheckboxRow = styled("label", {
-  display: "flex",
-  alignItems: "flex-start",
-  gap: "$2",
-  fontSize: "$sm",
-  color: "$textMuted",
-  marginBottom: "$3",
-  cursor: "pointer",
-});
-
 const SuccessTitle = styled("h2", {
   margin: 0,
   marginBottom: "$3",
@@ -201,15 +180,17 @@ const SecondaryLinkButton = styled(Link, {
 
 /**
  * Fluxo de "Agendar serviço" no site público. Escolhe serviço(s) → (se
- * agendável) localização/data/horário → cadastro inline (se ainda não tem
- * sessão de cliente salva neste navegador) → confirma. Cria sempre com
- * status PENDING - ver ESPECIFICACAO-AGENDA.md em mostra-ai-server.
+ * agendável) localização/data/horário → confirma. Sem login, a seleção fica
+ * guardada no sessionStorage, a pessoa entra (ou cria a conta Maaxis grátis) e,
+ * na volta, a seleção é restaurada e enviada. Cria sempre com status PENDING -
+ * ver ESPECIFICACAO-AGENDA.md em mostra-ai-server.
  */
 export function ScheduleServicePage() {
   const { slug } = useParams<{ slug: string }>();
   const catalogState = useStoreCatalog(slug);
 
-  const [session, setSession] = useState<ClientUserSummary | null>(() => getClientUser());
+  const { status, user, login, signup, logout } = useAuth();
+  const signedIn = status === "signedIn" && user !== null;
 
   const [selectedGroup, setSelectedGroup] = useState<ServiceGroup | null>(null);
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
@@ -218,20 +199,11 @@ export function ScheduleServicePage() {
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [customerNotes, setCustomerNotes] = useState("");
 
-  const [regValues, setRegValues] = useState({
-    name: "",
-    email: "",
-    password: "",
-    document: "",
-    documentType: "CPF" as DocumentType,
-    acceptedAppTerms: false,
-    acceptedLgpd: false,
-  });
-  const [regErrors, setRegErrors] = useState<Record<string, string>>({});
+  const [contactPhone, setContactPhone] = useState("");
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [created, setCreated] = useState(false);
 
-  const registerMutation = useClientRegisterMutation();
   const createAppointmentMutation = useCreateAppointmentMutation();
 
   const services = useMemo(
@@ -277,82 +249,132 @@ export function ScheduleServicePage() {
     selectedServiceIds.length > 0 &&
     (selectedGroup === "estimate" || (selectedGroup === "schedulable" && Boolean(selectedSlot)));
 
-  const validateRegistration = (): boolean => {
-    const errors: Record<string, string> = {};
-    if (!regValues.name.trim()) errors.name = "Informe seu nome.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regValues.email)) errors.email = "E-mail inválido.";
-    if (regValues.password.length < 6) errors.password = "Mínimo 6 caracteres.";
-    if (!regValues.document.trim()) errors.document = "Informe seu CPF ou CNPJ.";
-    else {
-      const documentProblem = documentError(regValues.document, regValues.documentType);
-      if (documentProblem) errors.document = documentProblem;
-    }
-    if (!regValues.acceptedAppTerms || !regValues.acceptedLgpd) {
-      errors._global = "É preciso aceitar os termos e a política de privacidade pra continuar.";
-    }
-    setRegErrors(errors);
-    return Object.keys(errors).length === 0;
+  const hasAccountPhone = checkContactPhone(user?.phone, "").ok;
+
+  type Selection = {
+    serviceIds: string[];
+    group: ServiceGroup;
+    locationId: string;
+    date: string | null;
+    slot: string | null;
+    notes: string;
   };
+
+  const currentSelection = (): Selection | null =>
+    canSubmit && effectiveLocationId && selectedGroup
+      ? {
+          serviceIds: selectedServiceIds,
+          group: selectedGroup,
+          locationId: effectiveLocationId,
+          date: selectedDate,
+          slot: selectedSlot,
+          notes: customerNotes,
+        }
+      : null;
+
+  /** Envia o agendamento. Sem WhatsApp na conta, o número digitado vai junto nas observações. */
+  async function send(selection: Selection, typedPhone: string): Promise<void> {
+    if (catalogState.status !== "success") return;
+    const phone = checkContactPhone(user?.phone, typedPhone);
+    if (!phone.ok) {
+      setPhoneError(phone.error);
+      return;
+    }
+    setPhoneError(null);
+    setGlobalError(null);
+
+    const startsAt =
+      selection.group === "schedulable" && selection.date && selection.slot
+        ? combineDateAndSlotToIso(selection.date, selection.slot)
+        : undefined;
+    const notes = buildAppointmentNotes(selection.notes, phone.whatsapp);
+
+    try {
+      await createAppointmentMutation.mutateAsync({
+        store_id: catalogState.data.store.id,
+        location_id: selection.locationId,
+        service_ids: selection.serviceIds,
+        ...(startsAt ? { starts_at: startsAt } : {}),
+        ...(notes ? { customer_notes: notes } : {}),
+      });
+      clearPendingAction(sessionStore());
+      setCreated(true);
+    } catch (err) {
+      setGlobalError(appointmentErrorMessage(err));
+    }
+  }
+
+  /** Guarda a seleção e vai para a conta Maaxis (entrar ou criar conta grátis); ao voltar, ela é restaurada. */
+  function goToLogin(kind: "login" | "signup") {
+    const selection = currentSelection();
+    if (!selection || !slug) return;
+    savePendingAction(sessionStore(), {
+      kind: "schedule",
+      slug,
+      serviceIds: selection.serviceIds,
+      locationId: selection.locationId,
+      date: selection.date,
+      slot: selection.slot,
+      notes: selection.notes,
+    });
+    void (kind === "signup" ? signup : login)(`/${slug}/agendar`);
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (catalogState.status !== "success" || !effectiveLocationId || !canSubmit) return;
-    setGlobalError(null);
-
-    let token = getClientToken();
-    let user = session;
-
-    if (!token) {
-      if (!validateRegistration()) return;
-      try {
-        const result = await registerMutation.mutateAsync({
-          email: regValues.email.trim(),
-          password: regValues.password,
-          name: regValues.name.trim(),
-          document: regValues.document.trim(),
-          documentType: regValues.documentType,
-          acceptedAppTerms: regValues.acceptedAppTerms,
-          acceptedLgpd: regValues.acceptedLgpd,
-        });
-        token = result.accessToken;
-        user = result.user;
-        setClientSession(result.accessToken, result.user);
-        setSession(result.user);
-      } catch (err) {
-        if (axios.isAxiosError(err) && err.response?.status === 409) {
-          setGlobalError(
-            "Este e-mail já tem uma conta MostraAi. Abra o app MostraAi Cliente pra agendar por lá.",
-          );
-        } else {
-          setGlobalError("Não foi possível criar sua conta agora. Verifique os dados e tente de novo.");
-        }
-        return;
-      }
+    const selection = currentSelection();
+    if (!selection) return;
+    if (!signedIn) {
+      goToLogin("login");
+      return;
     }
-
-    if (!token) return;
-
-    try {
-      const startsAt =
-        selectedGroup === "schedulable" && selectedDate && selectedSlot
-          ? combineDateAndSlotToIso(selectedDate, selectedSlot)
-          : undefined;
-
-      await createAppointmentMutation.mutateAsync({
-        token,
-        payload: {
-          store_id: catalogState.data.store.id,
-          location_id: effectiveLocationId,
-          service_ids: selectedServiceIds,
-          ...(startsAt ? { starts_at: startsAt } : {}),
-          ...(customerNotes.trim() ? { customer_notes: customerNotes.trim() } : {}),
-        },
-      });
-      setCreated(true);
-    } catch {
-      setGlobalError("Não foi possível enviar o agendamento agora. Tente novamente.");
-    }
+    await send(selection, contactPhone);
   }
+
+  // Na volta do login: restaura a seleção guardada e, se não falta nada, envia.
+  const restoredRef = useRef(false);
+  useEffect(() => {
+    if (restoredRef.current || !slug || catalogState.status !== "success" || !signedIn) return;
+    restoredRef.current = true;
+    const pending = peekPendingSchedule(sessionStore(), slug);
+    if (!pending) return;
+    clearPendingAction(sessionStore());
+
+    const picked = services.filter((service) => pending.serviceIds.includes(service.id));
+    if (picked.length === 0) return;
+    const group = groupOf(picked[0]);
+    const sameGroup = picked
+      .filter((service) => groupOf(service) === group)
+      .map((service) => service.id);
+    const locationId =
+      pending.locationId && locations.some((location) => location.id === pending.locationId)
+        ? pending.locationId
+        : locations.length === 1
+          ? locations[0].id
+          : null;
+
+    setSelectedGroup(group);
+    setSelectedServiceIds(sameGroup);
+    setSelectedLocationId(locationId);
+    setSelectedDate(group === "schedulable" ? pending.date : null);
+    setSelectedSlot(group === "schedulable" ? pending.slot : null);
+    setCustomerNotes(pending.notes);
+
+    const complete = group === "estimate" || Boolean(pending.date && pending.slot);
+    if (!locationId || !complete || !checkContactPhone(user?.phone, "").ok) return;
+    void send(
+      {
+        serviceIds: sameGroup,
+        group,
+        locationId,
+        date: pending.date,
+        slot: pending.slot,
+        notes: pending.notes,
+      },
+      "",
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogState, signedIn]);
 
   if (catalogState.status === "loading") {
     return (
@@ -361,7 +383,7 @@ export function ScheduleServicePage() {
       </CenterState>
     );
   }
-  if (catalogState.status === "not_found") return <NotFoundPage />;
+  if (catalogState.status === "not_found") return <StoreUnavailable />;
   if (catalogState.status === "error") {
     return (
       <CenterState>
@@ -383,7 +405,9 @@ export function ScheduleServicePage() {
           <Section>
             <Card>
               <SuccessTitle>
-                {selectedGroup === "estimate" ? "Pedido de orçamento enviado!" : "Agendamento solicitado!"}
+                {selectedGroup === "estimate"
+                  ? "Pedido de orçamento enviado!"
+                  : "Agendamento solicitado!"}
               </SuccessTitle>
               <p>
                 {selectedGroup === "estimate"
@@ -396,12 +420,20 @@ export function ScheduleServicePage() {
               </p>
               <ContactLinks>
                 {store.whatsapp && (
-                  <ContactLink href={formatWhatsappHref(store.whatsapp)} target="_blank" rel="noreferrer">
+                  <ContactLink
+                    href={formatWhatsappHref(store.whatsapp)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
                     <MessageCircle size={16} /> WhatsApp
                   </ContactLink>
                 )}
                 {store.instagram && (
-                  <ContactLink href={instagramHref(store.instagram)} target="_blank" rel="noreferrer">
+                  <ContactLink
+                    href={instagramHref(store.instagram)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
                     <Instagram size={16} /> Instagram
                   </ContactLink>
                 )}
@@ -513,8 +545,9 @@ export function ScheduleServicePage() {
                     <>
                       <FieldLabel>Horário</FieldLabel>
                       {availability.status === "loading" && <p>Carregando horários...</p>}
-                      {availability.status === "success" && availability.data.mode === "slots" && (
-                        availability.data.slots.length > 0 ? (
+                      {availability.status === "success" &&
+                        availability.data.mode === "slots" &&
+                        (availability.data.slots.length > 0 ? (
                           <ChipRow>
                             {availability.data.slots.map((slot) => (
                               <Chip
@@ -529,9 +562,10 @@ export function ScheduleServicePage() {
                           </ChipRow>
                         ) : (
                           <p>Nenhum horário livre nesse dia. Tente outra data.</p>
-                        )
+                        ))}
+                      {availability.status === "error" && (
+                        <FieldError>{availability.message}</FieldError>
                       )}
-                      {availability.status === "error" && <FieldError>{availability.message}</FieldError>}
                     </>
                   )}
                 </FieldGroup>
@@ -549,100 +583,45 @@ export function ScheduleServicePage() {
                 </FieldGroup>
               )}
 
-              {selectedGroup && !session && !getClientToken() && (
-                <Card>
-                  <SectionTitle as="h3" css={{ fontSize: "$lg", marginBottom: "$3" }}>
-                    Seus dados
-                  </SectionTitle>
-                  <FieldGroup>
-                    <FieldLabel htmlFor="reg_name">Nome completo *</FieldLabel>
-                    <Input
-                      id="reg_name"
-                      value={regValues.name}
-                      onChange={(e) => setRegValues((v) => ({ ...v, name: e.target.value }))}
-                      maxLength={150}
-                    />
-                    {regErrors.name && <FieldError>{regErrors.name}</FieldError>}
-                  </FieldGroup>
-                  <FieldGroup>
-                    <FieldLabel htmlFor="reg_email">E-mail *</FieldLabel>
-                    <Input
-                      id="reg_email"
-                      type="email"
-                      value={regValues.email}
-                      onChange={(e) => setRegValues((v) => ({ ...v, email: e.target.value }))}
-                    />
-                    {regErrors.email && <FieldError>{regErrors.email}</FieldError>}
-                  </FieldGroup>
-                  <FieldGroup>
-                    <FieldLabel htmlFor="reg_password">Senha *</FieldLabel>
-                    <Input
-                      id="reg_password"
-                      type="password"
-                      value={regValues.password}
-                      onChange={(e) => setRegValues((v) => ({ ...v, password: e.target.value }))}
-                    />
-                    {regErrors.password && <FieldError>{regErrors.password}</FieldError>}
-                  </FieldGroup>
-                  <FieldGroup>
-                    <FieldLabel>Documento *</FieldLabel>
-                    <DocTypeRow>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={regValues.documentType === "CPF" ? "primary" : "secondary"}
-                        onClick={() => setRegValues((v) => ({ ...v, documentType: "CPF" }))}
-                      >
-                        CPF
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={regValues.documentType === "CNPJ" ? "primary" : "secondary"}
-                        onClick={() => setRegValues((v) => ({ ...v, documentType: "CNPJ" }))}
-                      >
-                        CNPJ
-                      </Button>
-                    </DocTypeRow>
-                    <Input
-                      id="reg_document"
-                      value={regValues.document}
-                      onChange={(e) => setRegValues((v) => ({ ...v, document: e.target.value }))}
-                      placeholder={regValues.documentType === "CPF" ? "000.000.000-00" : "00.000.000/0000-00"}
-                    />
-                    {regErrors.document && <FieldError>{regErrors.document}</FieldError>}
-                  </FieldGroup>
-                  <CheckboxRow>
-                    <input
-                      type="checkbox"
-                      checked={regValues.acceptedAppTerms}
-                      onChange={(e) => setRegValues((v) => ({ ...v, acceptedAppTerms: e.target.checked }))}
-                    />
-                    <span>Li e aceito os termos de uso do MostraAi.</span>
-                  </CheckboxRow>
-                  <CheckboxRow>
-                    <input
-                      type="checkbox"
-                      checked={regValues.acceptedLgpd}
-                      onChange={(e) => setRegValues((v) => ({ ...v, acceptedLgpd: e.target.checked }))}
-                    />
-                    <span>Li e aceito a política de privacidade (LGPD).</span>
-                  </CheckboxRow>
-                  {regErrors._global && <FieldError>{regErrors._global}</FieldError>}
-                </Card>
-              )}
-
-              {session && getClientToken() && (
+              {selectedGroup && status !== "signedIn" && status !== "loading" && (
                 <NoticeBox>
                   <Info size={18} />
                   <span>
-                    Agendando como {session.name ?? session.email}.{" "}
+                    Para enviar, você entra na sua conta Maaxis ou cria uma grátis, leva 1 minuto.
+                    Depois volta para esta tela com tudo já preenchido e o pedido é enviado.
+                  </span>
+                </NoticeBox>
+              )}
+
+              {selectedGroup && signedIn && !hasAccountPhone && (
+                <Card>
+                  <FieldGroup>
+                    <FieldLabel htmlFor="contact_phone">Seu WhatsApp *</FieldLabel>
+                    <Input
+                      id="contact_phone"
+                      inputMode="tel"
+                      value={contactPhone}
+                      onChange={(e) => setContactPhone(e.target.value)}
+                      placeholder="(62) 9 9999-9999"
+                    />
+                    <small>
+                      {store.name} usa esse número para falar com você sobre o agendamento.
+                    </small>
+                    {phoneError && <FieldError>{phoneError}</FieldError>}
+                  </FieldGroup>
+                </Card>
+              )}
+
+              {signedIn && user && (
+                <NoticeBox>
+                  <Info size={18} />
+                  <span>
+                    Agendando como {user.name || user.email}.{" "}
                     <a
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
-                        clearClientSession();
-                        setSession(null);
+                        void logout();
                       }}
                     >
                       Não é você?
@@ -665,16 +644,29 @@ export function ScheduleServicePage() {
                 type="submit"
                 size="lg"
                 block
-                disabled={
-                  !canSubmit || registerMutation.isPending || createAppointmentMutation.isPending
-                }
+                disabled={!canSubmit || status === "loading" || createAppointmentMutation.isPending}
               >
-                {registerMutation.isPending || createAppointmentMutation.isPending
+                {createAppointmentMutation.isPending
                   ? "Enviando..."
-                  : selectedGroup === "estimate"
-                    ? "Enviar pedido de orçamento"
-                    : "Solicitar agendamento"}
+                  : !signedIn
+                    ? "Entrar para enviar"
+                    : selectedGroup === "estimate"
+                      ? "Enviar pedido de orçamento"
+                      : "Solicitar agendamento"}
               </Button>
+              {!signedIn && status !== "loading" && (
+                <Button
+                  type="button"
+                  size="lg"
+                  block
+                  variant="secondary"
+                  disabled={!canSubmit}
+                  onClick={() => goToLogin("signup")}
+                  style={{ marginTop: 8 }}
+                >
+                  Criar conta grátis
+                </Button>
+              )}
             </form>
           )}
         </Section>

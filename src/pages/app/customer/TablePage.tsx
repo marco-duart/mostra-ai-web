@@ -57,8 +57,8 @@ export function TablePage() {
           <div>
             <Title>Mesa indisponível</Title>
             <p>
-              Esse link de mesa não é mais válido - ela pode já ter sido fechada. Peça pro
-              garçom abrir a mesa novamente e escaneie o QR atualizado.
+              Esse link de mesa não é mais válido - ela pode já ter sido fechada. Peça pro garçom
+              abrir a mesa novamente e escaneie o QR atualizado.
             </p>
           </div>
         </CenterState>
@@ -80,6 +80,7 @@ export function TablePage() {
   return (
     <StoreCatalogView
       slug={state.data.store_slug}
+      showAccount={false}
       footer={
         <CallWaiterButton
           token={token!}
