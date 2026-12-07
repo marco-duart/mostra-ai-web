@@ -3,6 +3,7 @@ import { Mail } from "lucide-react";
 import { PageContent } from "@/components/layout/PageContent";
 import { Card, Section } from "@/components/ui/Card";
 import { SITE } from "@/constants/site";
+import { maaxisEnv } from "@/config/env";
 import { styled } from "@/theme/stitches.config";
 
 const Hero = styled("header", {
@@ -49,9 +50,15 @@ const Body = styled("div", {
   li: {
     marginBottom: "$2",
   },
+
+  ol: {
+    margin: "$2 0 0",
+    paddingLeft: "$5",
+    color: "$textMuted",
+  },
 });
 
-const EmailBlock = styled("a", {
+const ActionLink = styled("a", {
   display: "inline-flex",
   alignItems: "center",
   gap: "$2",
@@ -71,92 +78,87 @@ const LegalNote = styled("p", {
   fontSize: "$sm",
 });
 
+/**
+ * Página pública de exclusão de conta exigida pela Google Play (uma URL por app). A conta do MostraAi é a conta
+ * Maaxis: a exclusão acontece no portal da conta e vale para todos os sistemas.
+ */
 export function AccountDeletionPage() {
   useEffect(() => {
-    document.title = `Exclusão de Conta e Dados - ${SITE.brand}`;
+    document.title = `Excluir minha conta - ${SITE.brand}`;
   }, []);
+
+  const portal = maaxisEnv.portalUrl();
+  const privacyUrl = portal ? `${portal}/privacidade` : null;
 
   return (
     <PageContent>
       <Hero>
-        <Title>Exclusão de Conta e Dados</Title>
+        <Title>Excluir minha conta</Title>
         <Subtitle>
-          Você pode solicitar a exclusão da sua conta {SITE.brand} e dos dados pessoais associados a
-          qualquer momento.
+          Você pode pedir a exclusão da sua conta e dos seus dados pessoais a qualquer momento.
         </Subtitle>
       </Hero>
 
       <Section>
         <Card>
           <Body>
-            <h2>Como solicitar</h2>
+            <h2>A sua conta é a conta Maaxis</h2>
             <p>
-              <strong>Pelo app:</strong> abra o MostraAí (Produtor, Cliente ou Parceiro), vá em
-              Perfil e toque em &quot;Excluir minha conta&quot;. Você confirma com a sua senha e
-              recebe um e-mail com o pedido registrado. Quem usa o painel web também encontra essa
-              opção em &quot;Loja&quot;.
+              Para usar o {SITE.brand} você entra com a sua conta Maaxis, a mesma usada em outros
+              sistemas da Maaxis (como Dita, Profyla e Rasttro). Por isso a exclusão é feita na
+              página da conta e vale para tudo de uma vez.
             </p>
+
+            <h2>Passo a passo</h2>
+            <ol>
+              <li>Abra a página de privacidade da sua conta Maaxis (botão abaixo).</li>
+              <li>Entre com o seu e-mail e a sua senha, se pedir.</li>
+              <li>Escolha &quot;Excluir minha conta&quot; e confirme.</li>
+            </ol>
+            {privacyUrl ? (
+              <ActionLink href={privacyUrl}>Abrir a página de exclusão da conta</ActionLink>
+            ) : null}
             <p>
-              <strong>Por e-mail:</strong> se não conseguir acessar a conta, envie um e-mail para o
-              endereço abaixo, a partir do mesmo e-mail cadastrado, pedindo a exclusão. Não é
-              preciso reinstalar nenhum app.
+              Dentro do {SITE.brand} também dá para chegar lá: no painel, abra &quot;Loja&quot; e
+              toque em &quot;Excluir minha conta Maaxis&quot;; nos apps, vá em Perfil e toque em
+              &quot;Excluir minha conta&quot;.
             </p>
-            <EmailBlock href="mailto:maaxis.tech@gmail.com">
+
+            <h2>Se não conseguir entrar</h2>
+            <p>
+              Envie um e-mail para o endereço abaixo, a partir do mesmo e-mail da sua conta, pedindo
+              a exclusão. Não é preciso reinstalar nenhum app.
+            </p>
+            <ActionLink href="mailto:maaxis.tech@gmail.com">
               <Mail size={16} />
               maaxis.tech@gmail.com
-            </EmailBlock>
+            </ActionLink>
 
             <h2>O que é excluído</h2>
             <ul>
-              <li>Dados cadastrais da conta (nome, e-mail, CPF/CNPJ, telefone).</li>
+              <li>Dados da conta (nome, e-mail, telefone e foto).</li>
               <li>
-                Loja, produtos, categorias, imagens e demais dados do catálogo, caso você seja
-                produtor(a).
-              </li>
-              <li>Favoritos, agendamentos e mensagens vinculados à conta.</li>
-              <li>Tokens de notificação push registrados pelos apps MostraAí.</li>
-            </ul>
-
-            <h2>O que pode ser retido, e por quê</h2>
-            <p>
-              Alguns registros podem ser mantidos por período limitado mesmo após a exclusão, quando
-              exigido por lei ou para fins de comprovação legal:
-            </p>
-            <ul>
-              <li>
-                Registros fiscais e contábeis de transações, quando aplicável, pelo prazo exigido
-                pela legislação brasileira.
+                Favoritos, agendamentos e mensagens ligados à conta, e as notificações registradas
+                nos apps {SITE.brand}.
               </li>
               <li>
-                Registros de aceite de termos de uso e política de privacidade, como comprovação de
-                consentimento.
-              </li>
-              <li>
-                Um código irreversível (hash) do CPF/CNPJ, que não permite identificar você e serve
-                apenas para impedir que o período de teste gratuito seja concedido mais de uma vez.
+                Se você é dono(a) de um negócio, a loja, os produtos, as categorias e as imagens do
+                cardápio deixam de existir junto com a empresa.
               </li>
             </ul>
-            <p>Esses registros não incluem seus dados de perfil ou catálogo, que são removidos.</p>
 
-            <h2>Prazo</h2>
+            <h2>O que pode ser mantido, e por quê</h2>
             <p>
-              Pedidos feitos pelo app têm uma carência de 7 dias: nesse período você ainda pode
-              mudar de ideia e cancelar pelo app ou pelo link enviado por e-mail. Passado o prazo, a
-              exclusão é feita automaticamente e confirmamos por e-mail.
-            </p>
-            <p>
-              Pedidos feitos por e-mail são processados em até 15 dias úteis, com confirmação por
-              e-mail assim que concluído.
-            </p>
-            <p>
-              Atenção: excluir a conta não cancela a assinatura Premium no Google Play. Cancele a
-              assinatura pela Play Store para não ser cobrado novamente.
+              Alguns registros podem ser guardados por um tempo limitado quando a lei exige ou para
+              comprovação legal, como registros fiscais e contábeis de transações e o registro de
+              que você aceitou os termos. Esses registros não incluem o seu perfil nem o seu
+              cardápio.
             </p>
           </Body>
 
           <LegalNote>
             Página pública para referência na Google Play e demais lojas de aplicativos. Link
-            direto: /account-deletion
+            direto: /excluir-conta
           </LegalNote>
         </Card>
       </Section>

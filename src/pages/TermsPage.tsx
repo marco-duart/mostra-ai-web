@@ -2,8 +2,6 @@ import { useEffect } from "react";
 import { ExternalLink } from "lucide-react";
 import { PageContent } from "@/components/layout/PageContent";
 import { Card, Section } from "@/components/ui/Card";
-import { LogoSpinner } from "@/components/ui/LogoSpinner";
-import { useContracts } from "@/hooks/useContracts";
 import { SITE } from "@/constants/site";
 import { styled } from "@/theme/stitches.config";
 
@@ -41,23 +39,22 @@ const Body = styled("div", {
     margin: 0,
     color: "$textMuted",
   },
-});
 
-const DocTitle = styled("h2", {
-  margin: "0 0 $3",
-  fontSize: "$xl",
-  color: "$text",
-});
+  ul: {
+    margin: "$2 0 0",
+    paddingLeft: "$5",
+    color: "$textMuted",
+  },
 
-const LoadingWrap = styled("div", {
-  display: "grid",
-  placeItems: "center",
-  padding: "$8 $4",
-});
+  li: {
+    marginBottom: "$2",
+  },
 
-const ErrorText = styled("p", {
-  color: "$danger",
-  textAlign: "center",
+  a: {
+    color: "$primary",
+    textDecoration: "underline",
+    textUnderlineOffset: "2px",
+  },
 });
 
 const LegalNote = styled("p", {
@@ -72,49 +69,59 @@ const LegalNote = styled("p", {
   },
 });
 
-const RELEVANT_TYPES = ["APP_TERMS", "ACCOUNT_TERMS"] as const;
-
+// Texto final: dono (ver REESTRUTURACAO-ECOSSISTEMA.md, seção 7).
 export function TermsPage() {
   useEffect(() => {
     document.title = `Termos de Uso - ${SITE.brand}`;
   }, []);
-
-  const contracts = useContracts();
 
   return (
     <PageContent>
       <Hero>
         <Title>Termos de Uso</Title>
         <Subtitle>
-          Estes documentos descrevem as regras de uso do {SITE.brand} e do serviço de catálogo
-          digital oferecido aos produtores.
+          Estas são as regras de uso do {SITE.brand}, o serviço de cardápio e catálogo digital para
+          quem vende com paixão.
         </Subtitle>
       </Hero>
 
       <Section>
         <Card>
-          {contracts.status === "loading" ? (
-            <LoadingWrap>
-              <LogoSpinner label="Carregando termos..." />
-            </LoadingWrap>
-          ) : contracts.status === "error" ? (
-            <ErrorText>{contracts.message}</ErrorText>
-          ) : (
-            <Body>
-              {RELEVANT_TYPES.map((type) => {
-                const doc = contracts.data.find((d) => d.type === type);
-                if (!doc) return null;
-                return (
-                  <div key={doc.id}>
-                    <DocTitle>{doc.title}</DocTitle>
-                    {doc.content_md.split("\n\n").map((paragraph: string, index: number) => (
-                      <p key={index}>{paragraph}</p>
-                    ))}
-                  </div>
-                );
-              })}
-            </Body>
-          )}
+          <Body>
+            <h2>Conta Maaxis</h2>
+            <p>
+              Para usar o painel do lojista e para agendar serviços, você entra com a sua conta
+              Maaxis. A criação e o uso da conta seguem os{" "}
+              <a href={SITE.accountTermsUrl}>Termos de Uso da conta Maaxis</a> e a{" "}
+              <a href={SITE.accountPrivacyUrl}>Política de Privacidade da conta</a>.
+            </p>
+
+            <h2>O que é específico do {SITE.brand}</h2>
+            <ul>
+              <li>
+                <strong>Vitrine pública:</strong> o conteúdo do cardápio (produtos, preços, fotos e
+                locais) é responsabilidade de quem publica a loja.
+              </li>
+              <li>
+                <strong>Mesas e comanda:</strong> o link ou QR da mesa vale só enquanto a mesa
+                estiver aberta. A comanda digital é do Suporte Axis e o cálculo é feito pelo
+                sistema.
+              </li>
+              <li>
+                <strong>Agendamentos:</strong> dependem da aprovação do negócio e não podem ser
+                cancelados pelo site. Para cancelar, fale direto com o negócio.
+              </li>
+              <li>
+                <strong>Plano:</strong> o {SITE.brand} é gratuito com limites. Limites maiores vêm
+                do Suporte Axis, contratado com a M.A. Axis, e não por compra dentro do app.
+              </li>
+            </ul>
+
+            <h2>Dúvidas</h2>
+            <p>
+              Fale com a gente pela página <a href="/contact">Fale conosco</a>.
+            </p>
+          </Body>
 
           <LegalNote>
             Para saber como tratamos seus dados pessoais, veja nossa{" "}

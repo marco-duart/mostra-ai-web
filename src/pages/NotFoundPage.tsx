@@ -139,11 +139,11 @@ export function NotFoundPage() {
             </IconWrap>
             Fale conosco
           </LinkRow>
-          <LinkRow href="/account-deletion" as="a">
+          <LinkRow href="/excluir-conta" as="a">
             <IconWrap>
               <UserX size={20} />
             </IconWrap>
-            Exclusão de Conta e Dados
+            Excluir minha conta
           </LinkRow>
           <LinkRow href="/" as="a">
             <IconWrap>

@@ -29,12 +29,12 @@ const Body = styled("div", {
   color: "$text",
   lineHeight: 1.65,
 
-  "p": {
+  p: {
     margin: 0,
     color: "$textMuted",
   },
 
-  "a": {
+  a: {
     color: "$primary",
     textDecoration: "underline",
     textUnderlineOffset: "2px",
@@ -62,17 +62,15 @@ export function CancellationPage() {
       <Hero>
         <Title>Solicitação de Cancelamento</Title>
         <Subtitle>
-          Para solicitar o cancelamento da sua conta ou assinatura, entre em contato pelo e-mail
-          abaixo.
+          Para pedir ajuda com o cancelamento de um agendamento ou do Suporte Axis, entre em contato
+          pelo e-mail abaixo. Para excluir a sua conta, veja a página "Excluir minha conta".
         </Subtitle>
       </Hero>
 
       <Section>
         <Card>
           <Body>
-            <p>
-              Nosso time fará o atendimento da solicitação e retornará com os próximos passos.
-            </p>
+            <p>Nosso time fará o atendimento da solicitação e retornará com os próximos passos.</p>
 
             <EmailBlock>
               <a href="mailto:maaxis.tech@gmail.com">
