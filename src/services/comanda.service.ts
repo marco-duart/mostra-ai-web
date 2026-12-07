@@ -1,5 +1,4 @@
 import { api } from "@/lib/api";
-import { getProducerAccessToken } from "@/contexts/producerAuth";
 import type {
   ComandaDetail,
   ComandaFilter,
@@ -8,11 +7,6 @@ import type {
   ComandaSummary,
   UUID,
 } from "@/types/producer";
-
-function authHeaders() {
-  const token = getProducerAccessToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
 
 type ApiSummary = {
   id: UUID;
@@ -157,15 +151,12 @@ export const comandaService = {
   async list(filter: ComandaFilter): Promise<ComandaSummary[]> {
     const { data } = await api.get<ApiSummary[]>("/api/v1/producer/comandas", {
       params: filter,
-      headers: authHeaders(),
     });
     return data.map(mapSummary);
   },
 
   async get(id: UUID): Promise<ComandaDetail> {
-    const { data } = await api.get<ApiDetail>(`/api/v1/producer/comandas/${id}`, {
-      headers: authHeaders(),
-    });
+    const { data } = await api.get<ApiDetail>(`/api/v1/producer/comandas/${id}`, {});
     return mapDetail(data);
   },
 
@@ -174,7 +165,7 @@ export const comandaService = {
       period: { from: string; to: string };
       general: ApiBucket;
       by_waiter: (ApiBucket & { member_id: UUID | null; name: string })[];
-    }>("/api/v1/producer/comandas/report", { params: range, headers: authHeaders() });
+    }>("/api/v1/producer/comandas/report", { params: range });
     return {
       from: data.period.from,
       to: data.period.to,
@@ -188,11 +179,9 @@ export const comandaService = {
   },
 
   async close(id: UUID, applyServiceFee: boolean): Promise<ComandaDetail> {
-    const { data } = await api.post<ApiDetail>(
-      `/api/v1/producer/comandas/${id}/close`,
-      { apply_service_fee: applyServiceFee },
-      { headers: authHeaders() },
-    );
+    const { data } = await api.post<ApiDetail>(`/api/v1/producer/comandas/${id}/close`, {
+      apply_service_fee: applyServiceFee,
+    });
     return mapDetail(data);
   },
 };

@@ -1,76 +1,25 @@
+import type { Entitlement } from "./maaxis";
+
 export type UUID = string;
 export type ISODateString = string;
 
-export type DocumentType = "CPF" | "CNPJ";
 export type OfferingType = "PRODUCT" | "SERVICE" | "BOTH";
 export type DeliveryMode = "DELIVERY_ONLY" | "PICKUP_ONLY" | "BOTH" | "NEGOTIATE";
-export type PlanType = "FREE" | "PREMIUM";
-export type SubscriptionStatus = "ACTIVE" | "EXPIRED" | "CANCELED";
 export type DayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
-export interface AuthenticatedStoreSummary {
-  id: UUID;
-  slug: string;
-  name: string;
-}
-
-export interface LoginDto {
-  email: string;
-  password: string;
-}
-
 /**
- * Cria apenas a conta (User), espelhando o RegisterDto do servidor
- * (POST /auth/register). A loja é criada depois, num segundo passo, via
- * CreateStoreDto (POST /producer/store) - mesma separação usada pelo app
- * mobile do Produtor.
+ * A loja como a API devolve (`GET /producer/store`). Nome, WhatsApp, logo e cores são da empresa (conta
+ * Maaxis) e aparecem também nos outros sistemas; o resto é só do MostraAi.
  */
-export interface RegisterAccountDto {
-  email: string;
-  password: string;
-  name: string;
-  document: string;
-  documentType: DocumentType;
-  acceptedAppTerms: boolean;
-  acceptedLgpd: boolean;
-}
-
-/**
- * Cria a loja para o usuário já autenticado (POST /producer/store).
- * Corresponde ao CreateStoreDto do servidor.
- */
-export interface CreateStoreDto {
-  name: string;
-  offeringType: OfferingType;
-  isConsumption?: boolean;
-  whatsapp: string;
-  acceptedAccountTerms: boolean;
-}
-
-export interface LoginResponse {
-  accessToken: string;
-  store: AuthenticatedStoreSummary | null;
-}
-
-export type RegisterAccountResponse = {
-  accessToken: string;
-  user: { id: UUID; email: string; name: string };
-};
-
-export interface SubscriptionSummary {
-  planType: PlanType;
-  status: SubscriptionStatus;
-  expiresAt: ISODateString;
-}
-
 export interface ProducerStore {
   id: UUID;
+  /** Empresa na conta Maaxis (vai no `X-Org-Id`). */
+  orgId: UUID;
   slug: string;
   name: string;
-  document: string;
-  documentType: DocumentType;
   offeringType: OfferingType;
   isConsumption: boolean | null;
+  isMixedConsumption: boolean;
   whatsapp: string;
   instagram: string | null;
   logoUrl: string | null;
@@ -78,11 +27,13 @@ export interface ProducerStore {
   themePrimaryColor: string;
   themeSecondaryColor: string;
   isActive: boolean;
+  /** O assistente "O que você vende?" já foi concluído. */
+  setupCompleted: boolean;
   disabledAt: ISODateString | null;
   disableReason: string | null;
   createdAt: ISODateString;
   updatedAt: ISODateString;
-  subscription: SubscriptionSummary | null;
+  entitlement: Entitlement | null;
 }
 
 export type UpdateStoreDto = Partial<{
@@ -223,22 +174,46 @@ export interface QueueItem {
 
 // ---- Equipe (Team / Partners) --------------------------------------------
 
-export interface StoreMember {
-  id: UUID;
-  role: string | null;
+/** Pessoa da empresa que atua no MostraAi (`GET /producer/team`). */
+export interface TeamMember {
+  userId: UUID;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  avatarUrl: string | null;
+  /** Papel na empresa (`OWNER`, `ADMIN`, `MEMBER`). */
+  role: string;
+  /** `admin` (dono/administrador) ou `partner` (garçom, cozinha...). */
+  appRole: string;
+  /** Função na loja ("Garçom"). */
+  label: string | null;
+  /** `null` = taxa ainda não definida (a pessoa não abre comanda). */
   serviceFeePercent: number | null;
-  user: {
-    id: UUID;
-    name: string | null;
-    email: string;
-    document: string | null;
-  };
+  /** Vínculo do parceiro com a loja, usado para atribuir mesas; `null` se ainda não existe. */
+  storeMemberId: UUID | null;
 }
 
-export interface LinkStoreMemberDto {
-  document: string;
-  role?: string;
-  serviceFeePercent: number;
+export interface TeamInvitation {
+  id: string;
+  email: string | null;
+  phone: string | null;
+  label: string;
+  serviceFeePercent: number | null;
+  expiresAt: ISODateString;
+}
+
+export interface Team {
+  members: TeamMember[];
+  pendingInvitations: TeamInvitation[];
+}
+
+export interface InviteResult {
+  id: string;
+  /** Link do convite: para convite por WhatsApp, é o que se manda. */
+  inviteUrl: string;
+  expiresAt: ISODateString;
+  label: string;
+  serviceFeePercent: number | null;
 }
 
 // ---- Agenda (Appointments + Availability) --------------------------------

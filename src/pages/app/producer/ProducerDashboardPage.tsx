@@ -18,6 +18,7 @@ import { useProducerStoreQuery } from "@/hooks/useProducerStore";
 import { useProducerProductsQuery } from "@/hooks/useProducerProducts";
 import { useProducerCategoriesQuery } from "@/hooks/useProducerCategories";
 import { useProducerLocationsQuery } from "@/hooks/useProducerLocations";
+import { PlanCard } from "@/components/producer/PlanCard";
 import { NovidadesBlock } from "@/components/producer/novidades/NovidadesBlock";
 
 const QuickLink = styled(Link, {
@@ -38,7 +39,8 @@ export function ProducerDashboardPage() {
   const categories = useProducerCategoriesQuery();
   const locations = useProducerLocationsQuery();
 
-  const isLoading = store.isPending || products.isPending || categories.isPending || locations.isPending;
+  const isLoading =
+    store.isPending || products.isPending || categories.isPending || locations.isPending;
 
   return (
     <ProducerShell>
@@ -47,7 +49,7 @@ export function ProducerDashboardPage() {
           <ProducerPageHero
             stepLabel="Visão geral"
             title="Painel do produtor"
-            subtitle="Mesmo fluxo do app mobile, com leitura rápida para liberar sua operação no web."
+            subtitle="Um resumo rápido para você tocar o seu negócio pelo computador."
           />
         </ProducerCard>
 
@@ -76,11 +78,14 @@ export function ProducerDashboardPage() {
               <ProducerMetricLabel>Locais</ProducerMetricLabel>
               <ProducerMetricValue>{locations.data?.length ?? 0}</ProducerMetricValue>
               <ProducerMuted>
-                Ativo: {(locations.data ?? []).find((item) => item.isCurrentActive)?.name ?? "Nenhum"}
+                Ativo:{" "}
+                {(locations.data ?? []).find((item) => item.isCurrentActive)?.name ?? "Nenhum"}
               </ProducerMuted>
             </ProducerMetric>
           </ProducerGrid>
         )}
+
+        <PlanCard />
 
         <ProducerCard>
           <ProducerSectionTitle>Ações rápidas</ProducerSectionTitle>

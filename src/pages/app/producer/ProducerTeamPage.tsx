@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
-import axios from "axios";
+import { MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { FieldGroup, FieldLabel, Input } from "@/components/ui/Input";
 import { ProducerShell } from "@/components/producer/ProducerShell";
+import { PlanLimitNotice } from "@/components/producer/PlanLimitNotice";
 import {
   ProducerCard,
   ProducerGrid,
@@ -12,28 +13,30 @@ import {
   ProducerSectionTitle,
   ProducerStack,
 } from "@/components/producer/ProducerUI";
+import { useAuth } from "@/contexts/AuthContext";
 import {
-  useLinkProducerStoreMemberMutation,
+  useInviteTeamMemberMutation,
   useProducerTeamQuery,
-  useRemoveProducerStoreMemberMutation,
-  useUpdateProducerServiceFeeMutation,
+  useRemoveTeamMemberMutation,
+  useUpdateTeamMemberMutation,
 } from "@/hooks/useProducerTeam";
-import type { StoreMember } from "@/types/producer";
+import { usePlanLimit } from "@/hooks/usePlanLimit";
+import { inviteWhatsappHref, validateInvite } from "@/lib/team";
+import type { InviteResult, TeamInvitation, TeamMember } from "@/types/producer";
+import { parseApiMessage } from "@/utils/apiMessage";
 import { formatServiceFee, parseServiceFee } from "@/utils/serviceFee";
 
-function parseApiMessage(err: unknown): string {
-  if (!axios.isAxiosError(err)) return "Não foi possível concluir agora.";
-  const body = err.response?.data as { message?: string | { message?: string | string[] } };
-  if (typeof body?.message === "string") return body.message;
-  if (typeof body?.message === "object") {
-    if (Array.isArray(body.message.message)) return body.message.message[0] ?? "Dados inválidos.";
-    if (typeof body.message.message === "string") return body.message.message;
-  }
-  return err.message || "Erro inesperado.";
-}
+const cardBox = {
+  border: "1px solid rgba(255,255,255,0.08)",
+  borderRadius: 12,
+  padding: 12,
+  backgroundColor: "#212125",
+  display: "grid",
+  gap: 6,
+} as const;
 
-function ServiceFeeEditor({ member }: { member: StoreMember }) {
-  const update = useUpdateProducerServiceFeeMutation();
+function ServiceFeeEditor({ member }: { member: TeamMember }) {
+  const update = useUpdateTeamMemberMutation();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
   const isSet = member.serviceFeePercent !== null;
@@ -45,7 +48,7 @@ function ServiceFeeEditor({ member }: { member: StoreMember }) {
       return;
     }
     try {
-      await update.mutateAsync({ id: member.id, serviceFeePercent: fee.value });
+      await update.mutateAsync({ userId: member.userId, serviceFeePercent: fee.value });
       toast.success("Taxa de serviço atualizada.");
       setEditing(false);
     } catch (err) {
@@ -59,7 +62,7 @@ function ServiceFeeEditor({ member }: { member: StoreMember }) {
         <ProducerMuted style={isSet ? undefined : { color: "#EF3E41", fontWeight: 600 }}>
           {isSet
             ? `Taxa de serviço: ${formatServiceFee(member.serviceFeePercent ?? 0)}`
-            : "Taxa de serviço não definida: esse garçom ainda não consegue abrir comanda."}
+            : "Taxa de serviço não definida: essa pessoa ainda não consegue abrir comanda."}
         </ProducerMuted>
         <Button
           size="sm"
@@ -95,64 +98,138 @@ function ServiceFeeEditor({ member }: { member: StoreMember }) {
   );
 }
 
-export function ProducerTeamPage() {
-  const teamQuery = useProducerTeamQuery();
-  const linkMember = useLinkProducerStoreMemberMutation();
-  const removeMember = useRemoveProducerStoreMemberMutation();
+function MemberCard({
+  member,
+  onRemove,
+  portalUrl,
+}: {
+  member: TeamMember;
+  onRemove: (member: TeamMember) => void;
+  portalUrl: string | null;
+}) {
+  const isPartner = member.appRole === "partner";
+  const display = member.name ?? member.email ?? "Sem nome";
+  return (
+    <article style={cardBox}>
+      <strong>{display}</strong>
+      {member.email ? <ProducerMuted>{member.email}</ProducerMuted> : null}
+      {member.label ? <ProducerMuted>Função: {member.label}</ProducerMuted> : null}
+      {isPartner ? (
+        <>
+          <ServiceFeeEditor member={member} />
+          <div>
+            <Button size="sm" variant="secondary" onClick={() => onRemove(member)}>
+              Tirar da equipe
+            </Button>
+          </div>
+        </>
+      ) : (
+        <ProducerMuted>
+          {member.role === "OWNER" ? "Dono do negócio" : "Administrador"}.{" "}
+          {portalUrl ? (
+            <a
+              href={portalUrl}
+              target="_blank"
+              rel="noreferrer"
+              style={{ textDecoration: "underline" }}
+            >
+              Gerenciar na sua conta Maaxis
+            </a>
+          ) : (
+            "Gerenciado na sua conta Maaxis."
+          )}
+        </ProducerMuted>
+      )}
+    </article>
+  );
+}
 
-  const [document, setDocument] = useState("");
-  const [role, setRole] = useState("");
+function InvitationCard({ invitation }: { invitation: TeamInvitation }) {
+  const where = invitation.email ?? invitation.phone ?? "Convite";
+  return (
+    <article style={cardBox}>
+      <strong>{where}</strong>
+      <ProducerMuted>
+        Função: {invitation.label} · Aguardando a pessoa aceitar (vale até{" "}
+        {new Date(invitation.expiresAt).toLocaleDateString("pt-BR")})
+      </ProducerMuted>
+    </article>
+  );
+}
+
+export function ProducerTeamPage() {
+  const { currentOrg, portalUrl } = useAuth();
+  const teamQuery = useProducerTeamQuery();
+  const invite = useInviteTeamMemberMutation();
+  const removeMember = useRemoveTeamMemberMutation();
+  const planLimit = usePlanLimit();
+
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [label, setLabel] = useState("");
   const [serviceFee, setServiceFee] = useState("");
+  // Último convite criado por WhatsApp: o link só existe nesta resposta.
+  const [lastInvite, setLastInvite] = useState<{ result: InviteResult; phone: string } | null>(
+    null,
+  );
+
+  const businessName = currentOrg?.organization.name ?? "Nosso negócio";
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    const cleanDocument = document.replace(/[^0-9A-Za-z]/g, "");
-    if (cleanDocument.length < 11) {
-      toast.error("Digite um CPF ou CNPJ válido.");
+    const checked = validateInvite({ email, phone, label, serviceFee });
+    if (!checked.ok) {
+      toast.error(checked.error);
       return;
     }
-
-    const fee = parseServiceFee(serviceFee);
-    if (fee.error !== null) {
-      toast.error(fee.error);
-      return;
-    }
-
     try {
-      await linkMember.mutateAsync({
-        document: cleanDocument,
-        ...(role.trim() ? { role: role.trim() } : {}),
-        serviceFeePercent: fee.value,
-      });
-      toast.success("Parceiro adicionado à equipe.");
-      setDocument("");
-      setRole("");
+      const result = await invite.mutateAsync(checked.dto);
+      planLimit.clear();
+      toast.success("Convite criado.");
+      setLastInvite(checked.dto.phone ? { result, phone: checked.dto.phone } : null);
+      setEmail("");
+      setPhone("");
+      setLabel("");
       setServiceFee("");
     } catch (err) {
-      toast.error(parseApiMessage(err));
+      if (!planLimit.handle(err)) toast.error(parseApiMessage(err));
     }
   };
 
-  const onRemove = async (id: string, label: string) => {
-    if (!window.confirm(`Remover ${label} da equipe?`)) return;
+  const onRemove = async (member: TeamMember) => {
+    const name = member.name ?? member.email ?? "essa pessoa";
+    if (!window.confirm(`Tirar ${name} da equipe?`)) return;
     try {
-      await removeMember.mutateAsync(id);
-      toast.success("Parceiro removido.");
+      await removeMember.mutateAsync(member.userId);
+      toast.success("Pessoa removida da equipe.");
     } catch (err) {
       toast.error(parseApiMessage(err));
     }
   };
 
-  const members = teamQuery.data ?? [];
+  const onCopy = async (link: string) => {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success("Link copiado.");
+    } catch {
+      window.prompt("Copie o link do convite:", link);
+    }
+  };
+
+  const members = teamQuery.data?.members ?? [];
+  const invitations = teamQuery.data?.pendingInvitations ?? [];
 
   return (
     <ProducerShell>
       <ProducerStack>
+        {planLimit.limit ? (
+          <PlanLimitNotice limit={planLimit.limit} onDismiss={planLimit.clear} />
+        ) : null}
         <ProducerCard>
           <ProducerPageHero
             stepLabel="Operação"
             title="Equipe"
-            subtitle="Vincule parceiros (garçom, cozinha etc.) pelo CPF/CNPJ e diga quais mesas cada um atende."
+            subtitle="Convide garçom, cozinha e balcão pelo e-mail ou WhatsApp. Depois, diga quais mesas cada um atende."
           />
         </ProducerCard>
 
@@ -162,67 +239,107 @@ export function ProducerTeamPage() {
             {teamQuery.isPending ? (
               <ProducerMuted>Carregando...</ProducerMuted>
             ) : members.length === 0 ? (
-              <ProducerMuted>Nenhum parceiro vinculado ainda.</ProducerMuted>
+              <ProducerMuted>Ninguém na equipe ainda. Faça um convite ao lado.</ProducerMuted>
             ) : (
               <div style={{ display: "grid", gap: 10 }}>
                 {members.map((member) => (
-                  <article
-                    key={member.id}
-                    style={{
-                      border: "1px solid rgba(255,255,255,0.08)",
-                      borderRadius: 12,
-                      padding: 12,
-                      backgroundColor: "#212125",
-                      display: "grid",
-                      gap: 6,
-                    }}
-                  >
-                    <strong>{member.user.name ?? member.user.email}</strong>
-                    <ProducerMuted>{member.user.email}</ProducerMuted>
-                    {member.role ? <ProducerMuted>Função: {member.role}</ProducerMuted> : null}
-                    <ServiceFeeEditor member={member} />
-                    <div>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => onRemove(member.id, member.user.name ?? member.user.email)}
-                      >
-                        Remover
-                      </Button>
-                    </div>
-                  </article>
+                  <MemberCard
+                    key={member.userId}
+                    member={member}
+                    onRemove={onRemove}
+                    portalUrl={portalUrl}
+                  />
                 ))}
               </div>
             )}
+
+            {invitations.length > 0 ? (
+              <>
+                <ProducerSectionTitle style={{ marginTop: 20 }}>
+                  Convites enviados
+                </ProducerSectionTitle>
+                <div style={{ display: "grid", gap: 10 }}>
+                  {invitations.map((invitation) => (
+                    <InvitationCard key={invitation.id} invitation={invitation} />
+                  ))}
+                </div>
+              </>
+            ) : null}
           </ProducerCard>
 
           <ProducerCard>
-            <ProducerSectionTitle>Adicionar parceiro</ProducerSectionTitle>
+            <ProducerSectionTitle>Convidar</ProducerSectionTitle>
             <ProducerMuted>
-              A pessoa precisa já ter uma conta em algum app MostraAi (ex.: app Cliente). Convite
-              por e-mail para quem ainda não tem conta fica para uma versão futura.
+              A pessoa recebe o convite, entra com a conta Maaxis dela (ou cria uma na hora) e já
+              passa a fazer parte da equipe.
             </ProducerMuted>
+
+            {lastInvite ? (
+              <div style={{ ...cardBox, marginTop: 16 }}>
+                <strong>Convite criado</strong>
+                <ProducerMuted>Mande o convite pelo WhatsApp para a pessoa aceitar.</ProducerMuted>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <a
+                    href={inviteWhatsappHref(
+                      lastInvite.phone,
+                      lastInvite.result.inviteUrl,
+                      businessName,
+                    )}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <Button size="sm">
+                      <MessageCircle size={14} />
+                      Enviar pelo WhatsApp
+                    </Button>
+                  </a>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void onCopy(lastInvite.result.inviteUrl)}
+                  >
+                    Copiar link
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setLastInvite(null)}>
+                    Fechar
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
             <form onSubmit={onSubmit} style={{ marginTop: 16 }}>
               <FieldGroup>
-                <FieldLabel htmlFor="team_document">CPF ou CNPJ</FieldLabel>
+                <FieldLabel htmlFor="team_email">E-mail</FieldLabel>
                 <Input
-                  id="team_document"
-                  value={document}
-                  onChange={(event) => setDocument(event.target.value)}
-                  placeholder="Somente números"
+                  id="team_email"
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="pessoa@email.com"
                 />
               </FieldGroup>
               <FieldGroup>
-                <FieldLabel htmlFor="team_role">Função (opcional)</FieldLabel>
+                <FieldLabel htmlFor="team_phone">ou WhatsApp</FieldLabel>
+                <Input
+                  id="team_phone"
+                  inputMode="tel"
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                  placeholder="(62) 9 9999-9999"
+                />
+                <ProducerMuted>Preencha pelo menos um dos dois.</ProducerMuted>
+              </FieldGroup>
+              <FieldGroup>
+                <FieldLabel htmlFor="team_role">Função</FieldLabel>
                 <Input
                   id="team_role"
-                  value={role}
-                  onChange={(event) => setRole(event.target.value)}
-                  placeholder="Ex.: Garçom, Cozinha"
+                  value={label}
+                  onChange={(event) => setLabel(event.target.value)}
+                  placeholder="Ex.: Garçom, Cozinha, Balcão"
                 />
               </FieldGroup>
               <FieldGroup>
-                <FieldLabel htmlFor="team_fee">Taxa de serviço (%)</FieldLabel>
+                <FieldLabel htmlFor="team_fee">Taxa de serviço (%), se houver</FieldLabel>
                 <Input
                   id="team_fee"
                   value={serviceFee}
@@ -230,12 +347,12 @@ export function ProducerTeamPage() {
                   placeholder="Ex.: 10 (use 0 se não houver taxa)"
                 />
                 <ProducerMuted>
-                  Percentual que esse garçom recebe sobre as contas que abrir. Obrigatório, sem
-                  valor padrão.
+                  Percentual que essa pessoa recebe sobre as contas que abrir. Pode ficar para
+                  depois, mas sem a taxa ela não abre comanda.
                 </ProducerMuted>
               </FieldGroup>
-              <Button type="submit" disabled={linkMember.isPending}>
-                {linkMember.isPending ? "Adicionando..." : "Adicionar à equipe"}
+              <Button type="submit" disabled={invite.isPending}>
+                {invite.isPending ? "Enviando..." : "Enviar convite"}
               </Button>
             </form>
           </ProducerCard>

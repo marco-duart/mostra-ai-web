@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import axios from "axios";
+import { PlanLimitNotice } from "@/components/producer/PlanLimitNotice";
+import { usePlanLimit } from "@/hooks/usePlanLimit";
+import { parseApiMessage } from "@/utils/apiMessage";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { ProducerShell } from "@/components/producer/ProducerShell";
@@ -19,18 +21,8 @@ import {
   useReorderProducerCategoriesMutation,
 } from "@/hooks/useProducerCategories";
 
-function parseApiMessage(err: unknown): string {
-  if (!axios.isAxiosError(err)) return "Não foi possível concluir agora.";
-  const body = err.response?.data as { message?: string | { message?: string | string[] } };
-  if (typeof body?.message === "string") return body.message;
-  if (typeof body?.message === "object") {
-    if (Array.isArray(body.message.message)) return body.message.message[0] ?? "Dados inválidos.";
-    if (typeof body.message.message === "string") return body.message.message;
-  }
-  return err.message || "Erro inesperado.";
-}
-
 export function ProducerCategoriesPage() {
+  const planLimit = usePlanLimit();
   const categoriesQuery = useProducerCategoriesQuery();
   const createCategory = useCreateProducerCategoryMutation();
   const deleteCategory = useDeleteProducerCategoryMutation();
@@ -53,7 +45,7 @@ export function ProducerCategoriesPage() {
       setName("");
       toast.success("Categoria criada.");
     } catch (err) {
-      toast.error(parseApiMessage(err));
+      if (!planLimit.handle(err)) toast.error(parseApiMessage(err));
     }
   };
 
@@ -87,6 +79,9 @@ export function ProducerCategoriesPage() {
   return (
     <ProducerShell>
       <ProducerStack>
+        {planLimit.limit ? (
+          <PlanLimitNotice limit={planLimit.limit} onDismiss={planLimit.clear} />
+        ) : null}
         <ProducerCard>
           <ProducerPageHero
             stepLabel="Estrutura"
@@ -129,7 +124,12 @@ export function ProducerCategoriesPage() {
                   }}
                 >
                   <strong style={{ flex: 1 }}>{category.name}</strong>
-                  <Button variant="ghost" size="sm" onClick={() => swap(index, -1)} disabled={index === 0}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => swap(index, -1)}
+                    disabled={index === 0}
+                  >
                     Subir
                   </Button>
                   <Button

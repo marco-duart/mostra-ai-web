@@ -1,16 +1,14 @@
 import { api } from "@/lib/api";
-import { getProducerAccessToken } from "@/contexts/producerAuth";
+import type { InviteDto } from "@/lib/team";
 import type {
   Appointment,
   AppointmentStatus,
-  AuthenticatedStoreSummary,
   CreateCategoryDto,
   CreateLocationDto,
   CreateProductDto,
-  CreateStoreDto,
   CreateTableDto,
   DayOfWeek,
-  LinkStoreMemberDto,
+  InviteResult,
   ListAppointmentsParams,
   LocationAvailabilitySlot,
   ProducerCategory,
@@ -21,7 +19,7 @@ import type {
   ProductItemType,
   QueueItem,
   ReorderCategoriesDto,
-  StoreMember,
+  Team,
   UpdateLocationDto,
   UpdateProductDto,
   UpdateProductSchedulingDto,
@@ -29,46 +27,39 @@ import type {
   UUID,
 } from "@/types/producer";
 
-function authHeaders() {
-  const token = getProducerAccessToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
 type ApiStore = {
   id: string;
+  org_id: string;
   slug: string;
   name: string;
-  document: string;
-  document_type: ProducerStore["documentType"];
   offering_type: ProducerStore["offeringType"];
   is_consumption: boolean | null;
+  is_mixed_consumption: boolean;
   whatsapp: string;
+  whatsapp_override: string | null;
   instagram: string | null;
   logo_url: string | null;
   background_url: string | null;
   theme_primary_color: string;
   theme_secondary_color: string;
   is_active: boolean;
+  setup_completed_at: string | null;
   disabled_at: string | null;
   disable_reason: string | null;
   created_at: string;
   updated_at: string;
-  subscription?: {
-    plan_type: NonNullable<ProducerStore["subscription"]>["planType"];
-    status: NonNullable<ProducerStore["subscription"]>["status"];
-    expires_at: string;
-  } | null;
+  entitlement?: ProducerStore["entitlement"];
 };
 
 function mapStore(data: ApiStore): ProducerStore {
   return {
     id: data.id,
+    orgId: data.org_id,
     slug: data.slug,
     name: data.name,
-    document: data.document,
-    documentType: data.document_type,
     offeringType: data.offering_type,
     isConsumption: data.is_consumption,
+    isMixedConsumption: data.is_mixed_consumption,
     whatsapp: data.whatsapp,
     instagram: data.instagram,
     logoUrl: data.logo_url,
@@ -76,17 +67,12 @@ function mapStore(data: ApiStore): ProducerStore {
     themePrimaryColor: data.theme_primary_color,
     themeSecondaryColor: data.theme_secondary_color,
     isActive: data.is_active,
+    setupCompleted: data.setup_completed_at !== null,
     disabledAt: data.disabled_at,
     disableReason: data.disable_reason,
     createdAt: data.created_at,
     updatedAt: data.updated_at,
-    subscription: data.subscription
-      ? {
-          planType: data.subscription.plan_type,
-          status: data.subscription.status,
-          expiresAt: data.subscription.expires_at,
-        }
-      : null,
+    entitlement: data.entitlement ?? null,
   };
 }
 
@@ -220,27 +206,56 @@ function mapQueueItem(data: ApiQueueItem): QueueItem {
   };
 }
 
-type ApiStoreMember = {
-  id: string;
-  role: string | null;
-  service_fee_percent: string | number | null;
-  user: {
-    id: string;
-    name: string | null;
-    email: string;
-    document: string | null;
-  };
+type ApiTeamMember = {
+  user_id: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  avatar_url: string | null;
+  role: string;
+  app_role: string;
+  label: string | null;
+  service_fee_percent: number | string | null;
+  store_member_id: string | null;
 };
 
-function mapStoreMember(data: ApiStoreMember): StoreMember {
+type ApiTeamInvitation = {
+  id: string;
+  email: string | null;
+  phone: string | null;
+  label: string;
+  service_fee_percent: number | string | null;
+  expires_at: string;
+};
+
+const feeOrNull = (value: number | string | null | undefined): number | null =>
+  value === null || value === undefined ? null : Number(value);
+
+function mapTeam(data: {
+  members: ApiTeamMember[];
+  pending_invitations: ApiTeamInvitation[];
+}): Team {
   return {
-    id: data.id,
-    role: data.role,
-    serviceFeePercent:
-      data.service_fee_percent === null || data.service_fee_percent === undefined
-        ? null
-        : Number(data.service_fee_percent),
-    user: data.user,
+    members: data.members.map((m) => ({
+      userId: m.user_id,
+      name: m.name,
+      email: m.email,
+      phone: m.phone,
+      avatarUrl: m.avatar_url,
+      role: m.role,
+      appRole: m.app_role,
+      label: m.label,
+      serviceFeePercent: feeOrNull(m.service_fee_percent),
+      storeMemberId: m.store_member_id,
+    })),
+    pendingInvitations: data.pending_invitations.map((i) => ({
+      id: i.id,
+      email: i.email,
+      phone: i.phone,
+      label: i.label,
+      serviceFeePercent: feeOrNull(i.service_fee_percent),
+      expiresAt: i.expires_at,
+    })),
   };
 }
 
@@ -319,30 +334,8 @@ function mapAvailabilitySlot(data: ApiAvailabilitySlot): LocationAvailabilitySlo
 }
 
 export const producerService = {
-  /**
-   * Cria a loja para o usuário já autenticado (2a etapa do cadastro, ou
-   * fluxo "conta sem loja ainda" no login) - mesma chamada usada pelo
-   * app mobile em CreateStoreMutation/create-store.tsx. Depende de o token
-   * já ter sido persistido (via ProducerAuthProvider.signIn) antes de
-   * chamar isso, pra authHeaders() conseguir montar o Authorization.
-   */
-  async createStore(dto: CreateStoreDto): Promise<AuthenticatedStoreSummary> {
-    const payload = {
-      name: dto.name,
-      offering_type: dto.offeringType,
-      ...(dto.isConsumption !== undefined ? { is_consumption: dto.isConsumption } : {}),
-      whatsapp: dto.whatsapp,
-      accepted_account_terms: dto.acceptedAccountTerms,
-    };
-    const { data } = await api.post<ApiStore>("/api/v1/producer/store", payload, {
-      headers: authHeaders(),
-    });
-    return { id: data.id, slug: data.slug, name: data.name };
-  },
   async getStore(): Promise<ProducerStore> {
-    const { data } = await api.get<ApiStore>("/api/v1/producer/store", {
-      headers: authHeaders(),
-    });
+    const { data } = await api.get<ApiStore>("/api/v1/producer/store");
     return mapStore(data);
   },
   async updateStore(dto: UpdateStoreDto): Promise<ProducerStore> {
@@ -361,9 +354,7 @@ export const producerService = {
         ? { theme_secondary_color: dto.themeSecondaryColor }
         : {}),
     };
-    const { data } = await api.patch<ApiStore>("/api/v1/producer/store", payload, {
-      headers: authHeaders(),
-    });
+    const { data } = await api.patch<ApiStore>("/api/v1/producer/store", payload);
     return mapStore(data);
   },
   async uploadStoreLogo(file: File): Promise<ProducerStore> {
@@ -371,7 +362,6 @@ export const producerService = {
     formData.append("file", file);
     const { data } = await api.post<ApiStore>("/api/v1/producer/store/upload-logo", formData, {
       headers: {
-        ...authHeaders(),
         "Content-Type": "multipart/form-data",
       },
     });
@@ -380,66 +370,40 @@ export const producerService = {
   async uploadStoreBackground(file: File): Promise<ProducerStore> {
     const formData = new FormData();
     formData.append("file", file);
-    const { data } = await api.post<ApiStore>("/api/v1/producer/store/upload-background", formData, {
-      headers: {
-        ...authHeaders(),
-        "Content-Type": "multipart/form-data",
+    const { data } = await api.post<ApiStore>(
+      "/api/v1/producer/store/upload-background",
+      formData,
+      {
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
       },
-    });
+    );
     return mapStore(data);
   },
-  async getAccountDeletionStatus(): Promise<{ pending: boolean; scheduledFor: string | null }> {
-    const { data } = await api.get<{ pending: boolean; scheduled_for?: string }>(
-      "/api/v1/account/deletion-request",
-      { headers: authHeaders() },
-    );
-    return { pending: data.pending, scheduledFor: data.scheduled_for ?? null };
-  },
-  async requestAccountDeletion(password: string): Promise<void> {
-    await api.post("/api/v1/account/deletion-request", { password }, { headers: authHeaders() });
-  },
-  async cancelAccountDeletion(): Promise<void> {
-    await api.post("/api/v1/account/deletion-request/cancel", {}, { headers: authHeaders() });
-  },
   async disableStore(reason?: string): Promise<void> {
-    await api.patch(
-      "/api/v1/producer/store/disable",
-      {
-        ...(reason?.trim() ? { reason: reason.trim() } : {}),
-      },
-      { headers: authHeaders() },
-    );
+    await api.patch("/api/v1/producer/store/disable", {
+      ...(reason?.trim() ? { reason: reason.trim() } : {}),
+    });
   },
 
   async listCategories(): Promise<ProducerCategory[]> {
-    const { data } = await api.get<ApiCategory[]>("/api/v1/producer/categories", {
-      headers: authHeaders(),
-    });
+    const { data } = await api.get<ApiCategory[]>("/api/v1/producer/categories");
     return data.map(mapCategory);
   },
   async createCategory(dto: CreateCategoryDto): Promise<ProducerCategory> {
-    const { data } = await api.post<ApiCategory>("/api/v1/producer/categories", dto, {
-      headers: authHeaders(),
-    });
+    const { data } = await api.post<ApiCategory>("/api/v1/producer/categories", dto);
     return mapCategory(data);
   },
   async reorderCategories(dto: ReorderCategoriesDto): Promise<void> {
-    await api.patch(
-      "/api/v1/producer/categories/reorder",
-      { ids: dto.ids },
-      { headers: authHeaders() },
-    );
+    await api.patch("/api/v1/producer/categories/reorder", { ids: dto.ids });
   },
   async deleteCategory(id: UUID): Promise<void> {
-    await api.delete(`/api/v1/producer/categories/${id}`, {
-      headers: authHeaders(),
-    });
+    await api.delete(`/api/v1/producer/categories/${id}`);
   },
 
   async listLocations(): Promise<ProducerLocation[]> {
-    const { data } = await api.get<ApiLocation[]>("/api/v1/producer/locations", {
-      headers: authHeaders(),
-    });
+    const { data } = await api.get<ApiLocation[]>("/api/v1/producer/locations");
     return data.map(mapLocation);
   },
   async createLocation(dto: CreateLocationDto): Promise<ProducerLocation> {
@@ -449,9 +413,7 @@ export const producerService = {
       maps_url: dto.googleMapsUrl,
       delivery_mode: dto.deliveryMode,
     };
-    const { data } = await api.post<ApiLocation>("/api/v1/producer/locations", payload, {
-      headers: authHeaders(),
-    });
+    const { data } = await api.post<ApiLocation>("/api/v1/producer/locations", payload);
     return mapLocation(data);
   },
   async updateLocation(id: UUID, dto: UpdateLocationDto): Promise<ProducerLocation> {
@@ -461,34 +423,22 @@ export const producerService = {
       ...(dto.googleMapsUrl !== undefined ? { maps_url: dto.googleMapsUrl } : {}),
       ...(dto.deliveryMode !== undefined ? { delivery_mode: dto.deliveryMode } : {}),
     };
-    const { data } = await api.patch<ApiLocation>(`/api/v1/producer/locations/${id}`, payload, {
-      headers: authHeaders(),
-    });
+    const { data } = await api.patch<ApiLocation>(`/api/v1/producer/locations/${id}`, payload);
     return mapLocation(data);
   },
   async deleteLocation(id: UUID): Promise<void> {
-    await api.delete(`/api/v1/producer/locations/${id}`, {
-      headers: authHeaders(),
-    });
+    await api.delete(`/api/v1/producer/locations/${id}`);
   },
   async activateLocation(id: UUID): Promise<void> {
-    await api.patch(
-      `/api/v1/producer/locations/${id}/activate`,
-      {},
-      { headers: authHeaders() },
-    );
+    await api.patch(`/api/v1/producer/locations/${id}/activate`, {});
   },
 
   async listProducts(): Promise<ProducerProduct[]> {
-    const { data } = await api.get<ApiProduct[]>("/api/v1/producer/products", {
-      headers: authHeaders(),
-    });
+    const { data } = await api.get<ApiProduct[]>("/api/v1/producer/products");
     return data.map(mapProduct);
   },
   async getProductById(id: UUID): Promise<ProducerProduct> {
-    const { data } = await api.get<ApiProduct>(`/api/v1/producer/products/${id}`, {
-      headers: authHeaders(),
-    });
+    const { data } = await api.get<ApiProduct>(`/api/v1/producer/products/${id}`);
     return mapProduct(data);
   },
   async createProduct(dto: CreateProductDto): Promise<ProducerProduct> {
@@ -501,14 +451,12 @@ export const producerService = {
     const { data: created } = await api.post<ApiProduct>(
       "/api/v1/producer/products",
       createPayload,
-      { headers: authHeaders() },
     );
 
     if (dto.categoryId) {
       const { data: updated } = await api.patch<ApiProduct>(
         `/api/v1/producer/products/${created.id}`,
         { category_id: dto.categoryId },
-        { headers: authHeaders() },
       );
       return mapProduct(updated);
     }
@@ -524,9 +472,7 @@ export const producerService = {
       ...(dto.imageUrl !== undefined ? { image_url: dto.imageUrl } : {}),
       ...(dto.isAvailable !== undefined ? { is_available: dto.isAvailable } : {}),
     };
-    const { data } = await api.patch<ApiProduct>(`/api/v1/producer/products/${id}`, payload, {
-      headers: authHeaders(),
-    });
+    const { data } = await api.patch<ApiProduct>(`/api/v1/producer/products/${id}`, payload);
     return mapProduct(data);
   },
   /**
@@ -546,14 +492,11 @@ export const producerService = {
     const { data } = await api.patch<ApiProduct>(
       `/api/v1/producer/products/${id}/scheduling`,
       payload,
-      { headers: authHeaders() },
     );
     return mapProduct(data);
   },
   async deleteProduct(id: UUID): Promise<void> {
-    await api.delete(`/api/v1/producer/products/${id}`, {
-      headers: authHeaders(),
-    });
+    await api.delete(`/api/v1/producer/products/${id}`);
   },
   async uploadProductImage(file: File): Promise<string> {
     const formData = new FormData();
@@ -563,7 +506,6 @@ export const producerService = {
       formData,
       {
         headers: {
-          ...authHeaders(),
           "Content-Type": "multipart/form-data",
         },
       },
@@ -574,97 +516,60 @@ export const producerService = {
   // ---- Mesas (Tables) + Chamados -----------------------------------------
 
   async listTables(): Promise<ProducerTable[]> {
-    const { data } = await api.get<ApiTable[]>("/api/v1/producer/tables", {
-      headers: authHeaders(),
-    });
+    const { data } = await api.get<ApiTable[]>("/api/v1/producer/tables");
     return data.map(mapTable);
   },
   async createTable(dto: CreateTableDto): Promise<void> {
-    await api.post(
-      "/api/v1/producer/tables",
-      { location_id: dto.locationId, name: dto.name },
-      { headers: authHeaders() },
-    );
+    await api.post("/api/v1/producer/tables", { location_id: dto.locationId, name: dto.name });
   },
   async deleteTable(id: UUID): Promise<void> {
-    await api.delete(`/api/v1/producer/tables/${id}`, {
-      headers: authHeaders(),
-    });
+    await api.delete(`/api/v1/producer/tables/${id}`);
   },
   async assignTableMember(tableId: UUID, storeMemberId: UUID): Promise<void> {
-    await api.post(
-      `/api/v1/producer/tables/${tableId}/members`,
-      { store_member_id: storeMemberId },
-      { headers: authHeaders() },
-    );
-  },
-  async unassignTableMember(tableId: UUID, storeMemberId: UUID): Promise<void> {
-    await api.delete(`/api/v1/producer/tables/${tableId}/members/${storeMemberId}`, {
-      headers: authHeaders(),
+    await api.post(`/api/v1/producer/tables/${tableId}/members`, {
+      store_member_id: storeMemberId,
     });
   },
+  async unassignTableMember(tableId: UUID, storeMemberId: UUID): Promise<void> {
+    await api.delete(`/api/v1/producer/tables/${tableId}/members/${storeMemberId}`);
+  },
   async openTable(id: UUID): Promise<ProducerTable> {
-    const { data } = await api.post<ApiTable>(
-      `/api/v1/producer/tables/${id}/open`,
-      {},
-      { headers: authHeaders() },
-    );
+    const { data } = await api.post<ApiTable>(`/api/v1/producer/tables/${id}/open`, {});
     return mapTable(data);
   },
   async closeTable(id: UUID): Promise<ProducerTable> {
-    const { data } = await api.post<ApiTable>(
-      `/api/v1/producer/tables/${id}/close`,
-      {},
-      { headers: authHeaders() },
-    );
+    const { data } = await api.post<ApiTable>(`/api/v1/producer/tables/${id}/close`, {});
     return mapTable(data);
   },
   async listQueue(): Promise<QueueItem[]> {
-    const { data } = await api.get<ApiQueueItem[]>("/api/v1/producer/tables/queue", {
-      headers: authHeaders(),
-    });
+    const { data } = await api.get<ApiQueueItem[]>("/api/v1/producer/tables/queue");
     return data.map(mapQueueItem);
   },
   async attendQueueItem(id: UUID): Promise<void> {
-    await api.patch(
-      `/api/v1/producer/tables/queue/${id}/attend`,
-      {},
-      { headers: authHeaders() },
-    );
+    await api.patch(`/api/v1/producer/tables/queue/${id}/attend`, {});
   },
 
-  // ---- Equipe (Team / Partners) -------------------------------------------
+  // ---- Equipe (convite pela conta Maaxis) ---------------------------------
 
-  async listStoreMembers(): Promise<StoreMember[]> {
-    const { data } = await api.get<ApiStoreMember[]>("/api/v1/producer/store-members", {
-      headers: authHeaders(),
-    });
-    return data.map(mapStoreMember);
+  async getTeam(): Promise<Team> {
+    const { data } = await api.get<{
+      members: ApiTeamMember[];
+      pending_invitations: ApiTeamInvitation[];
+    }>("/api/v1/producer/team");
+    return mapTeam(data);
   },
-  async linkStoreMember(dto: LinkStoreMemberDto): Promise<StoreMember> {
-    const { data } = await api.post<ApiStoreMember>(
-      "/api/v1/producer/store-members",
-      {
-        document: dto.document,
-        ...(dto.role ? { role: dto.role } : {}),
-        service_fee_percent: dto.serviceFeePercent,
-      },
-      { headers: authHeaders() },
-    );
-    return mapStoreMember(data);
+  async inviteTeamMember(dto: InviteDto): Promise<InviteResult> {
+    const { data } = await api.post<InviteResult>("/api/v1/producer/team/invitations", dto);
+    return data;
   },
-  async updateStoreMemberServiceFee(id: UUID, serviceFeePercent: number): Promise<StoreMember> {
-    const { data } = await api.patch<ApiStoreMember>(
-      `/api/v1/producer/store-members/${id}`,
-      { service_fee_percent: serviceFeePercent },
-      { headers: authHeaders() },
-    );
-    return mapStoreMember(data);
+  async updateTeamMember(
+    userId: UUID,
+    dto: { label?: string; serviceFeePercent?: number },
+  ): Promise<void> {
+    await api.patch(`/api/v1/producer/team/${userId}`, dto);
   },
-  async removeStoreMember(id: UUID): Promise<void> {
-    await api.delete(`/api/v1/producer/store-members/${id}`, {
-      headers: authHeaders(),
-    });
+  async removeTeamMember(userId: UUID): Promise<void> {
+    await api.delete(`/api/v1/producer/team/${userId}`);
   },
 
   // ---- Agenda (Appointments + Availability) -------------------------------
@@ -677,7 +582,6 @@ export const producerService = {
         status: params.status,
         locationId: params.locationId,
       },
-      headers: authHeaders(),
     });
     return data.map(mapAppointment);
   },
@@ -685,7 +589,6 @@ export const producerService = {
     const { data } = await api.patch<ApiAppointment>(
       `/api/v1/producer/appointments/${id}/confirm`,
       estimatedCompletionAt ? { estimated_completion_at: estimatedCompletionAt } : {},
-      { headers: authHeaders() },
     );
     return mapAppointment(data);
   },
@@ -693,14 +596,12 @@ export const producerService = {
     const { data } = await api.patch<ApiAppointment>(
       `/api/v1/producer/appointments/${id}/reject`,
       producerNotes ? { producer_notes: producerNotes } : {},
-      { headers: authHeaders() },
     );
     return mapAppointment(data);
   },
   async getLocationAvailability(locationId: UUID): Promise<LocationAvailabilitySlot[]> {
     const { data } = await api.get<ApiAvailabilitySlot[]>(
       `/api/v1/producer/locations/${locationId}/availability`,
-      { headers: authHeaders() },
     );
     return data.map(mapAvailabilitySlot);
   },
@@ -721,7 +622,6 @@ export const producerService = {
           end_time: slot.endTime,
         })),
       },
-      { headers: authHeaders() },
     );
     return data.map(mapAvailabilitySlot);
   },

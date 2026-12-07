@@ -1,6 +1,8 @@
 import { useMemo, useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
-import axios from "axios";
+import { PlanLimitNotice } from "@/components/producer/PlanLimitNotice";
+import { usePlanLimit } from "@/hooks/usePlanLimit";
+import { parseApiMessage } from "@/utils/apiMessage";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/Button";
 import { FieldGroup, FieldLabel, Input } from "@/components/ui/Input";
@@ -14,7 +16,7 @@ import {
   ProducerSectionTitle,
   ProducerStack,
 } from "@/components/producer/ProducerUI";
-import { useProducerAuth } from "@/contexts/producerAuth";
+import { useAuth } from "@/contexts/AuthContext";
 import { useProducerLocationsQuery } from "@/hooks/useProducerLocations";
 import { useProducerTeamQuery } from "@/hooks/useProducerTeam";
 import {
@@ -34,17 +36,6 @@ const FORGOTTEN_OPEN_HOURS = 12;
 
 function openHours(openedAt: string | null): number {
   return openedAt ? Math.floor((Date.now() - new Date(openedAt).getTime()) / 3_600_000) : 0;
-}
-
-function parseApiMessage(err: unknown): string {
-  if (!axios.isAxiosError(err)) return "Não foi possível concluir agora.";
-  const body = err.response?.data as { message?: string | { message?: string | string[] } };
-  if (typeof body?.message === "string") return body.message;
-  if (typeof body?.message === "object") {
-    if (Array.isArray(body.message.message)) return body.message.message[0] ?? "Dados inválidos.";
-    if (typeof body.message.message === "string") return body.message.message;
-  }
-  return err.message || "Erro inesperado.";
 }
 
 function formatCallTime(iso: string): string {
@@ -109,7 +100,8 @@ function QueueSection() {
 }
 
 function TableDetail({ table }: { table: ProducerTable }) {
-  const { store } = useProducerAuth();
+  const { currentOrg } = useAuth();
+  const store = currentOrg?.store;
   const teamQuery = useProducerTeamQuery();
   const assign = useAssignProducerTableMemberMutation();
   const unassign = useUnassignProducerTableMemberMutation();
@@ -117,6 +109,10 @@ function TableDetail({ table }: { table: ProducerTable }) {
   const closeTable = useCloseProducerTableMutation();
 
   const assignedIds = new Set(table.members.map((m) => m.storeMemberId));
+  // Só parceiros com vínculo na loja podem ser atribuídos à mesa.
+  const partners = (teamQuery.data?.members ?? []).filter(
+    (member) => member.appRole === "partner" && member.storeMemberId !== null,
+  );
   const tableLink =
     table.status === "OPEN" && table.currentToken && store?.slug
       ? `http://mostraai.app.br/${store.slug}/mesa/${table.currentToken}`
@@ -190,23 +186,26 @@ function TableDetail({ table }: { table: ProducerTable }) {
           <ProducerMuted>{tableLink}</ProducerMuted>
         </div>
       ) : (
-        <ProducerMuted>Abra a mesa para gerar um QR/link temporário para os clientes.</ProducerMuted>
+        <ProducerMuted>
+          Abra a mesa para gerar um QR/link temporário para os clientes.
+        </ProducerMuted>
       )}
 
       <ProducerSectionTitle style={{ marginTop: 16 }}>Parceiros responsáveis</ProducerSectionTitle>
       {teamQuery.isPending ? (
         <ProducerMuted>Carregando equipe...</ProducerMuted>
-      ) : (teamQuery.data ?? []).length === 0 ? (
+      ) : partners.length === 0 ? (
         <ProducerMuted>
-          Você ainda não tem parceiros na equipe. Adicione um na aba Equipe primeiro.
+          Você ainda não tem parceiros na equipe. Convide alguém na aba Equipe primeiro.
         </ProducerMuted>
       ) : (
         <div style={{ display: "grid", gap: 8 }}>
-          {(teamQuery.data ?? []).map((member) => {
-            const isAssigned = assignedIds.has(member.id);
+          {partners.map((member) => {
+            const memberId = member.storeMemberId as string;
+            const isAssigned = assignedIds.has(memberId);
             return (
               <label
-                key={member.id}
+                key={member.userId}
                 style={{
                   ...cardStyle,
                   gridTemplateColumns: "1fr auto",
@@ -216,13 +215,13 @@ function TableDetail({ table }: { table: ProducerTable }) {
                 }}
               >
                 <div>
-                  <strong>{member.user.name ?? member.user.email}</strong>
-                  {member.role ? <ProducerMuted>{member.role}</ProducerMuted> : null}
+                  <strong>{member.name ?? member.email ?? "Parceiro"}</strong>
+                  {member.label ? <ProducerMuted>{member.label}</ProducerMuted> : null}
                 </div>
                 <input
                   type="checkbox"
                   checked={isAssigned}
-                  onChange={() => toggleMember(member.id, isAssigned)}
+                  onChange={() => toggleMember(memberId, isAssigned)}
                 />
               </label>
             );
@@ -234,6 +233,7 @@ function TableDetail({ table }: { table: ProducerTable }) {
 }
 
 export function ProducerTablesPage() {
+  const planLimit = usePlanLimit();
   const tablesQuery = useProducerTablesQuery();
   const locationsQuery = useProducerLocationsQuery();
   const createTable = useCreateProducerTableMutation();
@@ -268,7 +268,7 @@ export function ProducerTablesPage() {
       toast.success("Mesa criada.");
       setName("");
     } catch (err) {
-      toast.error(parseApiMessage(err));
+      if (!planLimit.handle(err)) toast.error(parseApiMessage(err));
     }
   };
 
@@ -286,6 +286,9 @@ export function ProducerTablesPage() {
   return (
     <ProducerShell>
       <ProducerStack>
+        {planLimit.limit ? (
+          <PlanLimitNotice limit={planLimit.limit} onDismiss={planLimit.clear} />
+        ) : null}
         <ProducerCard>
           <ProducerPageHero
             stepLabel="Operação"
@@ -355,7 +358,11 @@ export function ProducerTablesPage() {
                       </ProducerMuted>
                     ) : null}
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                      <Button size="sm" variant="ghost" onClick={() => setSelectedTableId(table.id)}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setSelectedTableId(table.id)}
+                      >
                         Gerenciar
                       </Button>
                       <Button size="sm" variant="secondary" onClick={() => onDelete(table)}>

@@ -1,6 +1,5 @@
 import { api } from "@/lib/api";
 import { NOVIDADES_PATHS } from "@/lib/api-paths";
-import { getProducerAccessToken } from "@/contexts/producerAuth";
 import {
   createNovidadesTracker,
   novidadesFrom,
@@ -10,18 +9,13 @@ import {
 
 export type ProducerWebPlacement = "producer.web" | "producer.web.novidades";
 
-function authHeaders() {
-  const token = getProducerAccessToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
 function sendEvents(events: NovidadeEvent[]) {
   // keepalive: o envio sobrevive à troca de página.
   void api
     .post(
       NOVIDADES_PATHS.events,
       { events },
-      { headers: authHeaders(), adapter: "fetch", fetchOptions: { keepalive: true } },
+      { adapter: "fetch", fetchOptions: { keepalive: true } },
     )
     .catch(() => undefined);
 }
@@ -35,7 +29,6 @@ export const novidadesService = {
     try {
       const { data } = await api.get(NOVIDADES_PATHS.list, {
         params: { placement },
-        headers: authHeaders(),
       });
       return novidadesFrom(data);
     } catch {

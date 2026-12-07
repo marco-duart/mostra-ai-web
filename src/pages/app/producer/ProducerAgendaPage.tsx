@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import axios from "axios";
+import { parseApiMessage } from "@/utils/apiMessage";
 import { Button } from "@/components/ui/Button";
 import { FieldGroup, FieldLabel, Input } from "@/components/ui/Input";
 import { ProducerShell } from "@/components/producer/ProducerShell";
@@ -31,17 +31,6 @@ import {
   type AgendaPeriod,
 } from "@/utils/agenda";
 import type { Appointment, AppointmentStatus, DayOfWeek } from "@/types/producer";
-
-function parseApiMessage(err: unknown): string {
-  if (!axios.isAxiosError(err)) return "Não foi possível concluir agora.";
-  const body = err.response?.data as { message?: string | { message?: string | string[] } };
-  if (typeof body?.message === "string") return body.message;
-  if (typeof body?.message === "object") {
-    if (Array.isArray(body.message.message)) return body.message.message[0] ?? "Dados inválidos.";
-    if (typeof body.message.message === "string") return body.message.message;
-  }
-  return err.message || "Erro inesperado.";
-}
 
 const PERIOD_OPTIONS: { value: AgendaPeriod; label: string }[] = [
   { value: "day", label: "Dia" },
@@ -90,12 +79,23 @@ function EstimateConfirmForm({
   };
 
   return (
-    <div style={{ display: "grid", gap: 8, borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: 8 }}>
+    <div
+      style={{
+        display: "grid",
+        gap: 8,
+        borderTop: "1px solid rgba(255,255,255,0.08)",
+        paddingTop: 8,
+      }}
+    >
       <ProducerMuted>
         Pedido de orçamento/prazo - informe a data prevista de conclusão para o cliente.
       </ProducerMuted>
       <div style={{ display: "flex", gap: 8 }}>
-        <Input placeholder="dd/mm/aaaa" value={dateText} onChange={(e) => setDateText(e.target.value)} />
+        <Input
+          placeholder="dd/mm/aaaa"
+          value={dateText}
+          onChange={(e) => setDateText(e.target.value)}
+        />
         <Input placeholder="hh:mm" value={timeText} onChange={(e) => setTimeText(e.target.value)} />
       </div>
       {error ? <span style={{ color: "#f87171", fontSize: 13 }}>{error}</span> : null}
@@ -251,13 +251,21 @@ function AppointmentsSection() {
           marginBottom: 12,
         }}
       >
-        <Button size="sm" variant="ghost" onClick={() => setAnchor((current) => shiftAnchor(period, current, -1))}>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => setAnchor((current) => shiftAnchor(period, current, -1))}
+        >
           ‹
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setAnchor(new Date())}>
           {formatPeriodLabel(period, anchor)}
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => setAnchor((current) => shiftAnchor(period, current, 1))}>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => setAnchor((current) => shiftAnchor(period, current, 1))}
+        >
           ›
         </Button>
       </div>
@@ -348,7 +356,9 @@ function AvailabilitySection() {
     const original = availabilityQuery.data
       .map((slot) => `${slot.dayOfWeek}|${slot.startTime}|${slot.endTime}`)
       .sort();
-    const current = draft.map((slot) => `${slot.dayOfWeek}|${slot.startTime}|${slot.endTime}`).sort();
+    const current = draft
+      .map((slot) => `${slot.dayOfWeek}|${slot.startTime}|${slot.endTime}`)
+      .sort();
     return JSON.stringify(original) !== JSON.stringify(current);
   }, [availabilityQuery.data, draft]);
 
@@ -373,7 +383,10 @@ function AvailabilitySection() {
       return;
     }
     setFormError(null);
-    setDraft((current) => [...current, { dayOfWeek: selectedDay, startTime: newStart, endTime: newEnd }]);
+    setDraft((current) => [
+      ...current,
+      { dayOfWeek: selectedDay, startTime: newStart, endTime: newEnd },
+    ]);
     setNewStart("");
     setNewEnd("");
   };
@@ -382,7 +395,11 @@ function AvailabilitySection() {
     setDraft((current) =>
       current.filter(
         (item) =>
-          !(item.dayOfWeek === slot.dayOfWeek && item.startTime === slot.startTime && item.endTime === slot.endTime),
+          !(
+            item.dayOfWeek === slot.dayOfWeek &&
+            item.startTime === slot.startTime &&
+            item.endTime === slot.endTime
+          ),
       ),
     );
   };
@@ -460,7 +477,9 @@ function AvailabilitySection() {
 
               <div style={{ display: "grid", gap: 8 }}>
                 {slotsForSelectedDay.length === 0 ? (
-                  <ProducerMuted>Nenhum turno neste dia - o agendamento fica fechado.</ProducerMuted>
+                  <ProducerMuted>
+                    Nenhum turno neste dia - o agendamento fica fechado.
+                  </ProducerMuted>
                 ) : (
                   slotsForSelectedDay.map((slot) => (
                     <div
@@ -486,10 +505,20 @@ function AvailabilitySection() {
               <div style={cardStyle}>
                 <ProducerSectionTitle>Adicionar turno</ProducerSectionTitle>
                 <div style={{ display: "flex", gap: 8 }}>
-                  <Input placeholder="Início (hh:mm)" value={newStart} onChange={(e) => setNewStart(e.target.value)} />
-                  <Input placeholder="Fim (hh:mm)" value={newEnd} onChange={(e) => setNewEnd(e.target.value)} />
+                  <Input
+                    placeholder="Início (hh:mm)"
+                    value={newStart}
+                    onChange={(e) => setNewStart(e.target.value)}
+                  />
+                  <Input
+                    placeholder="Fim (hh:mm)"
+                    value={newEnd}
+                    onChange={(e) => setNewEnd(e.target.value)}
+                  />
                 </div>
-                {formError ? <span style={{ color: "#f87171", fontSize: 13 }}>{formError}</span> : null}
+                {formError ? (
+                  <span style={{ color: "#f87171", fontSize: 13 }}>{formError}</span>
+                ) : null}
                 <div>
                   <Button size="sm" variant="secondary" onClick={addSlot}>
                     Adicionar turno

@@ -1,6 +1,8 @@
 import { useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import toast from "react-hot-toast";
-import axios from "axios";
+import { PlanLimitNotice } from "@/components/producer/PlanLimitNotice";
+import { usePlanLimit } from "@/hooks/usePlanLimit";
+import { parseApiMessage } from "@/utils/apiMessage";
 import { Button } from "@/components/ui/Button";
 import { FieldGroup, FieldLabel, Input, Textarea } from "@/components/ui/Input";
 import { ProducerShell } from "@/components/producer/ProducerShell";
@@ -24,17 +26,6 @@ import { useProducerCategoriesQuery } from "@/hooks/useProducerCategories";
 import { useProducerStoreQuery } from "@/hooks/useProducerStore";
 import { formatPrice } from "@/utils/format";
 import type { ProducerProduct, ProductItemType } from "@/types/producer";
-
-function parseApiMessage(err: unknown): string {
-  if (!axios.isAxiosError(err)) return "Não foi possível concluir agora.";
-  const body = err.response?.data as { message?: string | { message?: string | string[] } };
-  if (typeof body?.message === "string") return body.message;
-  if (typeof body?.message === "object") {
-    if (Array.isArray(body.message.message)) return body.message.message[0] ?? "Dados inválidos.";
-    if (typeof body.message.message === "string") return body.message.message;
-  }
-  return err.message || "Erro inesperado.";
-}
 
 type Draft = {
   id?: string;
@@ -79,6 +70,7 @@ function draftFromProduct(product: ProducerProduct): Draft {
 }
 
 export function ProducerProductsPage() {
+  const planLimit = usePlanLimit();
   const productsQuery = useProducerProductsQuery();
   const categoriesQuery = useProducerCategoriesQuery();
   const storeQuery = useProducerStoreQuery();
@@ -157,7 +149,7 @@ export function ProducerProductsPage() {
       setEditing(false);
       setDraft(emptyDraft);
     } catch (err) {
-      toast.error(parseApiMessage(err));
+      if (!planLimit.handle(err)) toast.error(parseApiMessage(err));
     }
   };
 
@@ -188,7 +180,7 @@ export function ProducerProductsPage() {
   };
 
   const editingProduct = draft.id
-    ? (productsQuery.data ?? []).find((product) => product.id === draft.id) ?? null
+    ? ((productsQuery.data ?? []).find((product) => product.id === draft.id) ?? null)
     : null;
 
   const schedulingHasChanges = editingProduct
@@ -236,6 +228,9 @@ export function ProducerProductsPage() {
   return (
     <ProducerShell>
       <ProducerStack>
+        {planLimit.limit ? (
+          <PlanLimitNotice limit={planLimit.limit} onDismiss={planLimit.clear} />
+        ) : null}
         <ProducerCard>
           <ProducerPageHero
             stepLabel="Catálogo"
@@ -271,9 +266,14 @@ export function ProducerProductsPage() {
                       <span>{formatPrice(product.price)}</span>
                     </div>
                     <ProducerMuted>
-                      Categoria: {product.categoryId ? categoryMap.get(product.categoryId) ?? "(sem nome)" : "Sem categoria"}
+                      Categoria:{" "}
+                      {product.categoryId
+                        ? (categoryMap.get(product.categoryId) ?? "(sem nome)")
+                        : "Sem categoria"}
                     </ProducerMuted>
-                    <ProducerMuted>Status: {product.isAvailable ? "Disponível" : "Pausado"}</ProducerMuted>
+                    <ProducerMuted>
+                      Status: {product.isAvailable ? "Disponível" : "Pausado"}
+                    </ProducerMuted>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                       <Button size="sm" variant="ghost" onClick={() => onEdit(product)}>
                         Editar
@@ -296,7 +296,9 @@ export function ProducerProductsPage() {
           </ProducerCard>
 
           <ProducerCard>
-            <ProducerSectionTitle>{draft.id ? "Editar produto" : "Novo produto"}</ProducerSectionTitle>
+            <ProducerSectionTitle>
+              {draft.id ? "Editar produto" : "Novo produto"}
+            </ProducerSectionTitle>
             {editing ? (
               <form onSubmit={onSubmit}>
                 <FieldGroup>
@@ -419,8 +421,8 @@ export function ProducerProductsPage() {
                           Agendável (horário fixo)
                         </label>
                         <ProducerMuted>
-                          Desligue se você atende por disponibilidade, sem reservar um horário
-                          exato (o cliente recebe um prazo estimado em vez de uma hora marcada).
+                          Desligue se você atende por disponibilidade, sem reservar um horário exato
+                          (o cliente recebe um prazo estimado em vez de uma hora marcada).
                         </ProducerMuted>
 
                         {draft.isSchedulable ? (
@@ -461,8 +463,13 @@ export function ProducerProductsPage() {
                 ) : null}
 
                 <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-                  <Button type="submit" disabled={createProduct.isPending || updateProduct.isPending}>
-                    {createProduct.isPending || updateProduct.isPending ? "Salvando..." : "Salvar produto"}
+                  <Button
+                    type="submit"
+                    disabled={createProduct.isPending || updateProduct.isPending}
+                  >
+                    {createProduct.isPending || updateProduct.isPending
+                      ? "Salvando..."
+                      : "Salvar produto"}
                   </Button>
                   <Button
                     variant="secondary"

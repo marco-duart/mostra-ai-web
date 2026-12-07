@@ -1,6 +1,8 @@
 import { useEffect, useState, type ChangeEvent, type CSSProperties, type FormEvent } from "react";
 import toast from "react-hot-toast";
-import axios from "axios";
+import { parseApiMessage } from "@/utils/apiMessage";
+import { useAuth } from "@/contexts/AuthContext";
+import { planSummary } from "@/lib/plan";
 import { Copy, ExternalLink, Share2 } from "lucide-react";
 import { styled } from "@/theme/stitches.config";
 import { Button } from "@/components/ui/Button";
@@ -18,28 +20,14 @@ import {
   ProducerStack,
 } from "@/components/producer/ProducerUI";
 import {
-  useAccountDeletionStatusQuery,
-  useCancelAccountDeletionMutation,
   useDisableProducerStoreMutation,
   useProducerStoreQuery,
-  useRequestAccountDeletionMutation,
   useUpdateProducerStoreMutation,
   useUploadProducerStoreBackgroundMutation,
   useUploadProducerStoreLogoMutation,
 } from "@/hooks/useProducerStore";
 import { getStoreThemeVars } from "@/utils/format";
 import type { OfferingType } from "@/types/producer";
-
-function parseApiMessage(err: unknown): string {
-  if (!axios.isAxiosError(err)) return "Não foi possível concluir agora.";
-  const body = err.response?.data as { message?: string | { message?: string | string[] } };
-  if (typeof body?.message === "string") return body.message;
-  if (typeof body?.message === "object") {
-    if (Array.isArray(body.message.message)) return body.message.message[0] ?? "Dados inválidos.";
-    if (typeof body.message.message === "string") return body.message.message;
-  }
-  return err.message || "Erro inesperado.";
-}
 
 const OptionGrid = styled("div", {
   display: "grid",
@@ -115,10 +103,7 @@ export function ProducerStorePage() {
   const uploadLogo = useUploadProducerStoreLogoMutation();
   const uploadBackground = useUploadProducerStoreBackgroundMutation();
   const disableStore = useDisableProducerStoreMutation();
-  const deletionStatus = useAccountDeletionStatusQuery();
-  const requestDeletion = useRequestAccountDeletionMutation();
-  const cancelDeletion = useCancelAccountDeletionMutation();
-  const [deletionPassword, setDeletionPassword] = useState("");
+  const { portalUrl, refresh } = useAuth();
 
   const [draft, setDraft] = useState<Draft>({
     name: "",
@@ -178,7 +163,10 @@ export function ProducerStorePage() {
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!/^#[0-9A-Fa-f]{6}$/.test(draft.themePrimaryColor) || !/^#[0-9A-Fa-f]{6}$/.test(draft.themeSecondaryColor)) {
+    if (
+      !/^#[0-9A-Fa-f]{6}$/.test(draft.themePrimaryColor) ||
+      !/^#[0-9A-Fa-f]{6}$/.test(draft.themeSecondaryColor)
+    ) {
       toast.error("Use cores no formato #RRGGBB.");
       return;
     }
@@ -199,6 +187,8 @@ export function ProducerStorePage() {
         themeSecondaryColor: draft.themeSecondaryColor.toUpperCase(),
       });
       toast.success("Loja atualizada.");
+      // O nome da empresa também aparece no topo do painel (vem da conta Maaxis).
+      void refresh().catch(() => undefined);
     } catch (err) {
       toast.error(parseApiMessage(err));
     }
@@ -210,44 +200,16 @@ export function ProducerStorePage() {
     try {
       await disableStore.mutateAsync(reason);
       await storeQuery.refetch();
-      toast.success("Conta desativada.");
-    } catch (err) {
-      toast.error(parseApiMessage(err));
-    }
-  };
-
-  const onRequestDeletion = async () => {
-    if (!deletionPassword) {
-      toast.error("Digite sua senha para confirmar.");
-      return;
-    }
-    if (
-      !window.confirm(
-        "Excluir sua conta e todos os dados da loja? A exclusão acontece em 7 dias e você pode cancelar até lá.",
-      )
-    ) {
-      return;
-    }
-    try {
-      await requestDeletion.mutateAsync(deletionPassword);
-      setDeletionPassword("");
-      toast.success("Pedido registrado. Enviamos um e-mail com o link para cancelar.");
-    } catch (err) {
-      toast.error(parseApiMessage(err));
-    }
-  };
-
-  const onCancelDeletion = async () => {
-    try {
-      await cancelDeletion.mutateAsync();
-      toast.success("Exclusão cancelada. Sua conta continua ativa.");
+      toast.success("Loja desativada.");
     } catch (err) {
       toast.error(parseApiMessage(err));
     }
   };
 
   const themeVars = getStoreThemeVars(draft.themePrimaryColor, draft.themeSecondaryColor);
-  const publicStoreUrl = storeQuery.data?.slug ? `http://mostraai.app.br/${storeQuery.data.slug}` : "";
+  const publicStoreUrl = storeQuery.data?.slug
+    ? `http://mostraai.app.br/${storeQuery.data.slug}`
+    : "";
   const qrCodeImageUrl = publicStoreUrl
     ? `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(publicStoreUrl)}`
     : "";
@@ -294,25 +256,11 @@ export function ProducerStorePage() {
         </ProducerCard>
 
         <ProducerCard>
-          <ProducerSectionTitle>Visual e plano</ProducerSectionTitle>
-          <ProducerGrid>
-            <div>
-              <ProducerMuted>Plano atual</ProducerMuted>
-              <ProducerPill>
-                {storeQuery.data?.subscription?.planType ?? "FREE"} · {storeQuery.data?.subscription?.status ?? "-"}
-              </ProducerPill>
-              {storeQuery.data?.subscription?.expiresAt ? (
-                <ProducerMuted>
-                  Válido até: {new Date(storeQuery.data.subscription.expiresAt).toLocaleDateString("pt-BR")}
-                </ProducerMuted>
-              ) : null}
-            </div>
-            <div>
-              <ProducerMuted>
-                A customização completa de background e cores pode depender do plano PREMIUM.
-              </ProducerMuted>
-            </div>
-          </ProducerGrid>
+          <ProducerSectionTitle>Plano</ProducerSectionTitle>
+          <ProducerPill>{planSummary(storeQuery.data?.entitlement).label}</ProducerPill>
+          <ProducerMuted style={{ marginTop: 8 }}>
+            O plano e os limites vêm da sua conta Maaxis. Veja o que está liberado no Resumo.
+          </ProducerMuted>
         </ProducerCard>
 
         <ProducerCard>
@@ -340,7 +288,9 @@ export function ProducerStorePage() {
                     key={option.value}
                     type="button"
                     selected={draft.consumption === option.value}
-                    onClick={() => setDraft((current) => ({ ...current, consumption: option.value }))}
+                    onClick={() =>
+                      setDraft((current) => ({ ...current, consumption: option.value }))
+                    }
                   >
                     <OptionButtonLabel>{option.label}</OptionButtonLabel>
                     <OptionButtonHint>{option.hint}</OptionButtonHint>
@@ -459,13 +409,19 @@ export function ProducerStorePage() {
 
         <ProducerCard>
           <ProducerSectionTitle>Dados da loja</ProducerSectionTitle>
+          <ProducerMuted style={{ marginBottom: 12 }}>
+            Nome, WhatsApp, logo e cores são da sua conta Maaxis e aparecem também no Dita e no
+            Profyla. Mudar aqui muda lá também.
+          </ProducerMuted>
           <form onSubmit={onSubmit}>
             <FieldGroup>
               <FieldLabel htmlFor="store_name">Nome</FieldLabel>
               <Input
                 id="store_name"
                 value={draft.name}
-                onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
+                onChange={(event) =>
+                  setDraft((current) => ({ ...current, name: event.target.value }))
+                }
               />
             </FieldGroup>
             <FieldGroup>
@@ -473,7 +429,9 @@ export function ProducerStorePage() {
               <Input
                 id="store_whatsapp"
                 value={draft.whatsapp}
-                onChange={(event) => setDraft((current) => ({ ...current, whatsapp: event.target.value }))}
+                onChange={(event) =>
+                  setDraft((current) => ({ ...current, whatsapp: event.target.value }))
+                }
               />
             </FieldGroup>
             <FieldGroup>
@@ -481,7 +439,9 @@ export function ProducerStorePage() {
               <Input
                 id="store_instagram"
                 value={draft.instagram}
-                onChange={(event) => setDraft((current) => ({ ...current, instagram: event.target.value }))}
+                onChange={(event) =>
+                  setDraft((current) => ({ ...current, instagram: event.target.value }))
+                }
                 placeholder="@perfil"
               />
             </FieldGroup>
@@ -526,49 +486,24 @@ export function ProducerStorePage() {
 
         <ProducerCard>
           <ProducerSectionTitle>Excluir minha conta</ProducerSectionTitle>
-          {deletionStatus.data?.pending ? (
-            <>
-              <ProducerMuted>
-                Sua conta será excluída em{" "}
-                {deletionStatus.data.scheduledFor
-                  ? new Date(deletionStatus.data.scheduledFor).toLocaleDateString("pt-BR")
-                  : "breve"}
-                . Até lá você pode mudar de ideia.
-              </ProducerMuted>
-              <Button
-                variant="secondary"
-                onClick={onCancelDeletion}
-                disabled={cancelDeletion.isPending}
-              >
-                {cancelDeletion.isPending ? "Cancelando..." : "Cancelar exclusão"}
+          <ProducerMuted>
+            Sua conta é a conta Maaxis, a mesma de todos os sistemas da Maaxis. A exclusão é feita
+            na página de privacidade da conta, e vale para tudo de uma vez.
+          </ProducerMuted>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+            {portalUrl ? (
+              <a href={`${portalUrl}/privacidade`} target="_blank" rel="noreferrer">
+                <Button variant="secondary" as="span">
+                  Excluir minha conta Maaxis
+                </Button>
+              </a>
+            ) : null}
+            <a href="/excluir-conta" target="_blank" rel="noreferrer">
+              <Button variant="ghost" as="span">
+                Como funciona
               </Button>
-            </>
-          ) : (
-            <>
-              <ProducerMuted>
-                Apaga sua conta, a loja, o catálogo e os dados associados depois de 7 dias (você
-                pode cancelar nesse período). Excluir a conta não cancela a assinatura Premium na
-                Play Store.
-              </ProducerMuted>
-              <FieldGroup>
-                <FieldLabel htmlFor="deletion_password">Sua senha</FieldLabel>
-                <Input
-                  id="deletion_password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={deletionPassword}
-                  onChange={(event) => setDeletionPassword(event.target.value)}
-                />
-              </FieldGroup>
-              <Button
-                variant="secondary"
-                onClick={onRequestDeletion}
-                disabled={requestDeletion.isPending}
-              >
-                {requestDeletion.isPending ? "Enviando..." : "Excluir minha conta"}
-              </Button>
-            </>
-          )}
+            </a>
+          </div>
         </ProducerCard>
       </ProducerStack>
     </ProducerShell>

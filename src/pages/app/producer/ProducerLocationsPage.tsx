@@ -1,6 +1,8 @@
 import { useMemo, useState, type FormEvent } from "react";
 import toast from "react-hot-toast";
-import axios from "axios";
+import { PlanLimitNotice } from "@/components/producer/PlanLimitNotice";
+import { usePlanLimit } from "@/hooks/usePlanLimit";
+import { parseApiMessage } from "@/utils/apiMessage";
 import { Button } from "@/components/ui/Button";
 import { FieldGroup, FieldLabel, Input } from "@/components/ui/Input";
 import { ProducerShell } from "@/components/producer/ProducerShell";
@@ -21,17 +23,6 @@ import {
 } from "@/hooks/useProducerLocations";
 import { deliveryModeLabel } from "@/utils/format";
 import type { DeliveryMode, ProducerLocation } from "@/types/producer";
-
-function parseApiMessage(err: unknown): string {
-  if (!axios.isAxiosError(err)) return "Não foi possível concluir agora.";
-  const body = err.response?.data as { message?: string | { message?: string | string[] } };
-  if (typeof body?.message === "string") return body.message;
-  if (typeof body?.message === "object") {
-    if (Array.isArray(body.message.message)) return body.message.message[0] ?? "Dados inválidos.";
-    if (typeof body.message.message === "string") return body.message.message;
-  }
-  return err.message || "Erro inesperado.";
-}
 
 type Draft = {
   id?: string;
@@ -59,6 +50,7 @@ function fromLocation(location: ProducerLocation): Draft {
 }
 
 export function ProducerLocationsPage() {
+  const planLimit = usePlanLimit();
   const locationsQuery = useProducerLocationsQuery();
   const createLocation = useCreateProducerLocationMutation();
   const updateLocation = useUpdateProducerLocationMutation();
@@ -98,7 +90,7 @@ export function ProducerLocationsPage() {
       setDraft(emptyDraft);
       setEditing(false);
     } catch (err) {
-      toast.error(parseApiMessage(err));
+      if (!planLimit.handle(err)) toast.error(parseApiMessage(err));
     }
   };
 
@@ -128,6 +120,9 @@ export function ProducerLocationsPage() {
   return (
     <ProducerShell>
       <ProducerStack>
+        {planLimit.limit ? (
+          <PlanLimitNotice limit={planLimit.limit} onDismiss={planLimit.clear} />
+        ) : null}
         <ProducerCard>
           <ProducerPageHero
             stepLabel="Operação"
@@ -168,15 +163,21 @@ export function ProducerLocationsPage() {
                     <strong>{location.name}</strong>
                     <ProducerMuted>{location.address}</ProducerMuted>
                     <ProducerMuted>Modo: {deliveryModeLabel(location.deliveryMode)}</ProducerMuted>
-                    <ProducerMuted>Status: {location.isOpenNow ? "Aberto" : "Fechado"}</ProducerMuted>
+                    <ProducerMuted>
+                      Status: {location.isOpenNow ? "Aberto" : "Fechado"}
+                    </ProducerMuted>
                     <ProducerMuted>
                       Local ativo: {location.isCurrentActive ? "Sim" : "Não"}
                     </ProducerMuted>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                      <Button size="sm" variant="ghost" onClick={() => {
-                        setDraft(fromLocation(location));
-                        setEditing(true);
-                      }}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setDraft(fromLocation(location));
+                          setEditing(true);
+                        }}
+                      >
                         Editar
                       </Button>
                       <Button size="sm" variant="ghost" onClick={() => onActivate(location.id)}>
@@ -201,7 +202,9 @@ export function ProducerLocationsPage() {
                   <Input
                     id="location_name"
                     value={draft.name}
-                    onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
+                    onChange={(event) =>
+                      setDraft((current) => ({ ...current, name: event.target.value }))
+                    }
                   />
                 </FieldGroup>
                 <FieldGroup>
@@ -209,7 +212,9 @@ export function ProducerLocationsPage() {
                   <Input
                     id="location_address"
                     value={draft.address}
-                    onChange={(event) => setDraft((current) => ({ ...current, address: event.target.value }))}
+                    onChange={(event) =>
+                      setDraft((current) => ({ ...current, address: event.target.value }))
+                    }
                   />
                 </FieldGroup>
                 <FieldGroup>
@@ -217,7 +222,9 @@ export function ProducerLocationsPage() {
                   <Input
                     id="location_maps"
                     value={draft.googleMapsUrl}
-                    onChange={(event) => setDraft((current) => ({ ...current, googleMapsUrl: event.target.value }))}
+                    onChange={(event) =>
+                      setDraft((current) => ({ ...current, googleMapsUrl: event.target.value }))
+                    }
                     placeholder="https://maps.google.com/..."
                   />
                 </FieldGroup>
@@ -248,8 +255,13 @@ export function ProducerLocationsPage() {
                   </select>
                 </FieldGroup>
                 <div style={{ display: "flex", gap: 8 }}>
-                  <Button type="submit" disabled={createLocation.isPending || updateLocation.isPending}>
-                    {createLocation.isPending || updateLocation.isPending ? "Salvando..." : "Salvar local"}
+                  <Button
+                    type="submit"
+                    disabled={createLocation.isPending || updateLocation.isPending}
+                  >
+                    {createLocation.isPending || updateLocation.isPending
+                      ? "Salvando..."
+                      : "Salvar local"}
                   </Button>
                   <Button
                     type="button"
