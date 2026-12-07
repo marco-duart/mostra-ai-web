@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { producerService } from "@/services/producer.service";
-import { useProducerAuth } from "@/contexts/producerAuth";
+import { useProducerReady } from "@/contexts/AuthContext";
 import type { DayOfWeek, ListAppointmentsParams, UUID } from "@/types/producer";
 
 export const producerAppointmentsQueryKey = (params: ListAppointmentsParams) =>
   ["producer", "appointments", params] as const;
 
 export function useProducerAppointmentsQuery(params: ListAppointmentsParams) {
-  const { isAuthenticated } = useProducerAuth();
+  const isAuthenticated = useProducerReady();
   return useQuery({
     queryKey: producerAppointmentsQueryKey(params),
     queryFn: () => producerService.listAppointments(params),
@@ -37,7 +37,7 @@ export const producerAvailabilityQueryKey = (locationId: UUID) =>
   ["producer", "locations", locationId, "availability"] as const;
 
 export function useProducerAvailabilityQuery(locationId?: UUID) {
-  const { isAuthenticated } = useProducerAuth();
+  const isAuthenticated = useProducerReady();
   return useQuery({
     queryKey: locationId
       ? producerAvailabilityQueryKey(locationId)

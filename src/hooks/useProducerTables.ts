@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { producerService } from "@/services/producer.service";
-import { useProducerAuth } from "@/contexts/producerAuth";
+import { useProducerReady } from "@/contexts/AuthContext";
 import type { CreateTableDto, UUID } from "@/types/producer";
 
 export const producerTablesQueryKey = ["producer", "tables"] as const;
 export const producerQueueQueryKey = ["producer", "queue"] as const;
 
 export function useProducerTablesQuery() {
-  const { isAuthenticated } = useProducerAuth();
+  const isAuthenticated = useProducerReady();
   return useQuery({
     queryKey: producerTablesQueryKey,
     queryFn: producerService.listTables,
@@ -71,7 +71,7 @@ export function useCloseProducerTableMutation() {
  * WebSocket/SSE.
  */
 export function useProducerQueueQuery() {
-  const { isAuthenticated } = useProducerAuth();
+  const isAuthenticated = useProducerReady();
   return useQuery({
     queryKey: producerQueueQueryKey,
     queryFn: producerService.listQueue,

@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { comandaService } from "@/services/comanda.service";
-import { useProducerAuth } from "@/contexts/producerAuth";
+import { useProducerReady } from "@/contexts/AuthContext";
 import type { ComandaFilter, UUID } from "@/types/producer";
 
 const baseKey = ["producer", "comandas"] as const;
 
 export function useProducerComandasQuery(filter: ComandaFilter) {
-  const { isAuthenticated } = useProducerAuth();
+  const isAuthenticated = useProducerReady();
   return useQuery({
     queryKey: [...baseKey, "list", filter],
     queryFn: () => comandaService.list(filter),
@@ -16,7 +16,7 @@ export function useProducerComandasQuery(filter: ComandaFilter) {
 }
 
 export function useProducerComandaQuery(id: UUID | null) {
-  const { isAuthenticated } = useProducerAuth();
+  const isAuthenticated = useProducerReady();
   return useQuery({
     queryKey: [...baseKey, "detail", id],
     queryFn: () => comandaService.get(id as UUID),
@@ -25,7 +25,7 @@ export function useProducerComandaQuery(id: UUID | null) {
 }
 
 export function useProducerComandaReportQuery(range: { from?: string; to?: string }) {
-  const { isAuthenticated } = useProducerAuth();
+  const isAuthenticated = useProducerReady();
   return useQuery({
     queryKey: [...baseKey, "report", range],
     queryFn: () => comandaService.report(range),

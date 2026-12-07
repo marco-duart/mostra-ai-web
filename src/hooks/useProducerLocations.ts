@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { producerService } from "@/services/producer.service";
-import { useProducerAuth } from "@/contexts/producerAuth";
+import { useProducerReady } from "@/contexts/AuthContext";
 import type { CreateLocationDto, UpdateLocationDto, UUID } from "@/types/producer";
 
 export const producerLocationsQueryKey = ["producer", "locations"] as const;
 
 export function useProducerLocationsQuery() {
-  const { isAuthenticated } = useProducerAuth();
+  const isAuthenticated = useProducerReady();
   return useQuery({
     queryKey: producerLocationsQueryKey,
     queryFn: producerService.listLocations,

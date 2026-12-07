@@ -1,40 +1,47 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useProducerReady } from "@/contexts/AuthContext";
+import type { InviteDto } from "@/lib/team";
 import { producerService } from "@/services/producer.service";
-import { useProducerAuth } from "@/contexts/producerAuth";
-import type { LinkStoreMemberDto, UUID } from "@/types/producer";
+import type { UUID } from "@/types/producer";
 
 export const producerTeamQueryKey = ["producer", "team"] as const;
 
 export function useProducerTeamQuery() {
-  const { isAuthenticated } = useProducerAuth();
+  const isAuthenticated = useProducerReady();
   return useQuery({
     queryKey: producerTeamQueryKey,
-    queryFn: producerService.listStoreMembers,
+    queryFn: producerService.getTeam,
     enabled: isAuthenticated,
   });
 }
 
-export function useLinkProducerStoreMemberMutation() {
+export function useInviteTeamMemberMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (dto: LinkStoreMemberDto) => producerService.linkStoreMember(dto),
+    mutationFn: (dto: InviteDto) => producerService.inviteTeamMember(dto),
     onSuccess: () => qc.invalidateQueries({ queryKey: producerTeamQueryKey }),
   });
 }
 
-export function useRemoveProducerStoreMemberMutation() {
+export function useRemoveTeamMemberMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: UUID) => producerService.removeStoreMember(id),
+    mutationFn: (userId: UUID) => producerService.removeTeamMember(userId),
     onSuccess: () => qc.invalidateQueries({ queryKey: producerTeamQueryKey }),
   });
 }
 
-export function useUpdateProducerServiceFeeMutation() {
+export function useUpdateTeamMemberMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, serviceFeePercent }: { id: UUID; serviceFeePercent: number }) =>
-      producerService.updateStoreMemberServiceFee(id, serviceFeePercent),
+    mutationFn: ({
+      userId,
+      ...dto
+    }: {
+      userId: UUID;
+      label?: string;
+      serviceFeePercent?: number;
+    }) => producerService.updateTeamMember(userId, dto),
     onSuccess: () => qc.invalidateQueries({ queryKey: producerTeamQueryKey }),
   });
 }

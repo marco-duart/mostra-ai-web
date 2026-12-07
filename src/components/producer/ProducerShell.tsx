@@ -7,6 +7,8 @@ import {
   Palette,
   Tags,
   LogOut,
+  UserCircle,
+  LifeBuoy,
   Store,
   Users,
   QrCode,
@@ -15,7 +17,7 @@ import {
 } from "lucide-react";
 import { styled } from "@/theme/stitches.config";
 import { Button } from "@/components/ui/Button";
-import { useProducerAuth } from "@/contexts/producerAuth";
+import { useAuth } from "@/contexts/AuthContext";
 import { useProducerStoreQuery } from "@/hooks/useProducerStore";
 import { ProducerBrandLogo } from "@/components/producer/ProducerBrandLogo";
 import { getStoreThemeVars, resolveCatalogLabel } from "@/utils/format";
@@ -114,6 +116,33 @@ const Main = styled("section", {
   gap: "$4",
 });
 
+const OrgSelect = styled("select", {
+  maxWidth: 200,
+  borderRadius: "$md",
+  border: "1px solid $border",
+  backgroundColor: "$surface",
+  color: "$text",
+  padding: "$2 $3",
+  fontSize: "$sm",
+  "&:focus-visible": {
+    outline: "none",
+    borderColor: "$primaryBorder",
+  },
+});
+
+const SupportBand = styled("div", {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: "$2",
+  padding: "$2 $4",
+  backgroundColor: "$primarySoft",
+  borderBottom: "1px solid $primaryBorder",
+  color: "$text",
+  fontSize: "$sm",
+  textAlign: "center",
+});
+
 const StoreName = styled("small", {
   color: "$textMuted",
   display: "block",
@@ -124,7 +153,10 @@ const StoreName = styled("small", {
 });
 
 export function ProducerShell({ children }: PropsWithChildren) {
-  const { store, signOut } = useProducerAuth();
+  const { currentOrg, organizations, selectOrg, portalUrl, logout } = useAuth();
+  const store = currentOrg
+    ? { slug: currentOrg.store.slug, name: currentOrg.organization.name }
+    : null;
   const storeQuery = useProducerStoreQuery();
   // "Ver cardápio", "Ver catálogo" ou "Ver serviços", como o cliente vê a loja.
   const profile = storeQuery.data;
@@ -169,18 +201,46 @@ export function ProducerShell({ children }: PropsWithChildren) {
               <ProducerBrandLogo size={34} variant="circle" frame="none" />
               <BrandText>
                 <BrandLabel>Painel do lojista</BrandLabel>
-                <StoreName>{store?.name ?? "Sem loja"}</StoreName>
+                <StoreName>{store?.name ?? "Sem negócio"}</StoreName>
               </BrandText>
             </Brand>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <Button variant="secondary" size="sm" onClick={signOut}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            {organizations.length > 1 ? (
+              <OrgSelect
+                aria-label="Negócio em uso"
+                value={currentOrg?.organization.id ?? ""}
+                onChange={(event) => selectOrg(event.target.value)}
+              >
+                {organizations.map((item) => (
+                  <option key={item.organization.id} value={item.organization.id}>
+                    {item.organization.name}
+                  </option>
+                ))}
+              </OrgSelect>
+            ) : null}
+            {portalUrl ? (
+              <a href={portalUrl} target="_blank" rel="noreferrer">
+                <Button variant="secondary" size="sm" as="span">
+                  <UserCircle size={14} />
+                  Minha conta Maaxis
+                </Button>
+              </a>
+            ) : null}
+            <Button variant="secondary" size="sm" onClick={() => void logout()}>
               <LogOut size={14} />
               Sair
             </Button>
           </div>
         </HeaderInner>
       </Header>
+
+      {currentOrg?.support ? (
+        <SupportBand role="status">
+          <LifeBuoy size={16} />
+          Suporte M.A. Axis em atendimento
+        </SupportBand>
+      ) : null}
 
       <Body>
         <Sidebar>

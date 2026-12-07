@@ -1,4 +1,4 @@
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
 import { StorePage } from "./pages/app/customer/StorePage";
 import { TablePage } from "./pages/app/customer/TablePage";
 import { ScheduleServicePage } from "./pages/app/customer/ScheduleServicePage";
@@ -9,11 +9,6 @@ import { AboutPage } from "./pages/AboutPage";
 import { ContactPage } from "./pages/ContactPage";
 import { CancellationPage } from "./pages/CancellationPage";
 import { AccountDeletionPage } from "./pages/AccountDeletionPage";
-import { AccountDeletionCancelPage } from "./pages/AccountDeletionCancelPage";
-import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
-import { ResetPasswordPage } from "./pages/ResetPasswordPage";
-import { VerifyEmailPage } from "./pages/VerifyEmailPage";
-import { ProducerLoginPage } from "./pages/app/producer/ProducerLoginPage";
 import { ProducerDashboardPage } from "./pages/app/producer/ProducerDashboardPage";
 import { ProducerStorePage } from "./pages/app/producer/ProducerStorePage";
 import { ProducerProductsPage } from "./pages/app/producer/ProducerProductsPage";
@@ -23,14 +18,18 @@ import { ProducerTeamPage } from "./pages/app/producer/ProducerTeamPage";
 import { ProducerTablesPage } from "./pages/app/producer/ProducerTablesPage";
 import { ProducerAgendaPage } from "./pages/app/producer/ProducerAgendaPage";
 import { ProducerNovidadesPage } from "./pages/app/producer/ProducerNovidadesPage";
-import { ProducerProtectedRoute } from "./components/producer/ProducerProtectedRoute";
+import { RequireProducer } from "./components/producer/RequireProducer";
+import { CallbackPage } from "./pages/auth/CallbackPage";
+import { EntryPage } from "./pages/auth/EntryPage";
 
 export function App() {
   return (
     <Routes>
       <Route path="/" element={<NotFoundPage />} />
-      <Route path="/producer/login" element={<ProducerLoginPage />} />
-      <Route path="/producer" element={<ProducerProtectedRoute />}>
+      <Route path="/auth/callback" element={<CallbackPage />} />
+      <Route path="/entrar" element={<EntryPage />} />
+      <Route path="/producer/login" element={<Navigate to="/entrar" replace />} />
+      <Route path="/producer" element={<RequireProducer />}>
         <Route index element={<ProducerDashboardPage />} />
         <Route path="store" element={<ProducerStorePage />} />
         <Route path="products" element={<ProducerProductsPage />} />
@@ -46,11 +45,9 @@ export function App() {
       <Route path="/about" element={<AboutPage />} />
       <Route path="/contact" element={<ContactPage />} />
       <Route path="/cancel" element={<CancellationPage />} />
-      <Route path="/account-deletion" element={<AccountDeletionPage />} />
-      <Route path="/account-deletion/cancel" element={<AccountDeletionCancelPage />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/reset-password" element={<ResetPasswordPage />} />
-      <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/excluir-conta" element={<AccountDeletionPage />} />
+      {/* Endereço antigo, já cadastrado em fichas de loja de aplicativos. */}
+      <Route path="/account-deletion" element={<Navigate to="/excluir-conta" replace />} />
       <Route path="/:slug/mesa/:token" element={<TablePage />} />
       <Route path="/:slug/agendar" element={<ScheduleServicePage />} />
       <Route path="/:slug" element={<StorePage />} />

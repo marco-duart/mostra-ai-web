@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { producerService } from "@/services/producer.service";
-import { useProducerAuth } from "@/contexts/producerAuth";
+import { useProducerReady } from "@/contexts/AuthContext";
 import type { CreateCategoryDto, ReorderCategoriesDto, UUID } from "@/types/producer";
 
 export const producerCategoriesQueryKey = ["producer", "categories"] as const;
 
 export function useProducerCategoriesQuery() {
-  const { isAuthenticated } = useProducerAuth();
+  const isAuthenticated = useProducerReady();
   return useQuery({
     queryKey: producerCategoriesQueryKey,
     queryFn: producerService.listCategories,
