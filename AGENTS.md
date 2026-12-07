@@ -7,10 +7,14 @@ chama o garçom escaneando um QR), e o dashboard do Producer (dono do comércio)
 mobile equivalente pro catálogo público - é a única forma de um cliente final ver o cardápio sem
 instalar nada.
 
-### Ecossistema MostraAi (5 repos)
+### Ecossistema MostraAi (5 repos) e Maaxis Core
 
-- `mostra-ai-server` - backend NestJS+Prisma, único dono dos dados. Este repo só consome a API
-  pública/producer dele via axios.
+- `mostra-ai-server` - backend NestJS+Prisma, único dono dos dados do MostraAi. Este repo só consome a
+  API dele via axios. Contrato: `../mostra-ai-server/API_DOCUMENTATION.md` (fonte da verdade).
+- **Maaxis Core** (`../maaxis-core-server`, portal em `../maaxis-core-web`) - dono da conta (login único,
+  empresas, equipe, plano). Este site fala com ele só pelo login (OIDC) e pelo que o `mostra-ai-server`
+  repassa. Contrato: `../maaxis-core-server/docs/CONTRATO-INTEGRACAO.md`. Plano da fase:
+  `REESTRUTURACAO-ECOSSISTEMA.md`.
 - `mostra-ai-mobile` - app do Producer/dono do comércio.
 - `mostra-ai-mobile-client` - app do cliente final (cadastro de conta).
 - `mostra-ai-mobile-partner` - app do parceiro/funcionário. É quem gera o link/QR de mesa que cai
@@ -25,97 +29,111 @@ instalar nada.
   dark-first. Cores por loja (`theme_primary_color`/`theme_secondary_color`) são injetadas via
   CSS custom properties (`--store-primary`, `--store-secondary`, etc.) num `<div style={...}>`
   que envolve a página - ver `getStoreThemeVars` em `src/utils/format.ts`.
-- Axios (`src/lib/api.ts`), `baseURL` vem de `VITE_API_BASE_URL`.
+- Axios (`src/lib/api.ts`), `baseURL` vem de `VITE_API_BASE_URL`. Um interceptor põe
+  `Authorization: Bearer` e `X-Org-Id` só nas rotas que precisam (ver `src/auth/request-policy.ts`) e
+  renova o login uma vez no `401`.
+- `oidc-client-ts` (login único Maaxis, `src/auth/maaxis.ts`).
 
 ## Estrutura
 
 ```
 src/
   App.tsx                     todas as rotas (react-router-dom)
+  auth/                       login único Maaxis. maaxis.ts (UserManager, PKCE) é o único arquivo que toca
+                              o oidc-client-ts; o resto é lógica pura testada com `node --test`:
+                              bootstrap (resolveSession), store/instance (estado da sessão e empresa em uso),
+                              orgs (escolha da empresa), producer-flow (o que o painel mostra em cada caso),
+                              request-policy (que pedidos levam login/X-Org-Id), recover (401), callback,
+                              return-to, signed-out-flag, pending-action (ação da vitrine que espera o login)
+  contexts/AuthContext.tsx    AuthProvider/useAuth: status, user, organizations, currentOrg, pendingActivation,
+                              portalUrl, login/signup/logout, selectOrg, flow; useProducerReady() liga as queries
+  config/env.ts               VITE_MAAXIS_* (lidas só quando precisam: a vitrine não quebra sem elas)
   pages/
-    app/customer/StorePage.tsx   catálogo público (/:slug) - hoje é só um wrapper fino de
-                                  StoreCatalogView
+    auth/CallbackPage.tsx, auth/EntryPage.tsx   /auth/callback e /entrar ("Entrar" / "Criar conta grátis")
+    app/customer/StorePage.tsx   catálogo público (/:slug) - wrapper fino de StoreCatalogView
     app/customer/TablePage.tsx   página de mesa (/:slug/mesa/:token)
-    app/customer/ScheduleServicePage.tsx  fluxo de agendamento (/:slug/agendar) - ver seção
-                                  "Agendamento de serviço" abaixo
-    app/producer/*                dashboard do dono (login, produtos, categorias, locais, loja)
-    NotFoundPage.tsx, PrivacyPage.tsx, CancellationPage.tsx
+    app/customer/ScheduleServicePage.tsx  agendamento (/:slug/agendar), ver "Agendamento de serviço"
+    app/producer/*                painel do dono (resumo, loja, produtos, categorias, locais, equipe, mesas, agenda)
+    AccountDeletionPage.tsx      /excluir-conta (exigida pela Google Play): leva ao portal /privacidade
+    NotFoundPage.tsx, PrivacyPage.tsx, TermsPage.tsx, AboutPage.tsx, ContactPage.tsx, CancellationPage.tsx
   components/
-    store/StoreCatalogView.tsx    corpo do catálogo (header + cardápio + locais + contato) -
-                                   COMPARTILHADO entre StorePage e TablePage. Se for mudar como o
-                                   catálogo é exibido, mude aqui, não duplique em StorePage. Tem o
-                                   botão "Agendar serviço" (só aparece se algum produto do menu
-                                   for item_type=SERVICE) que leva pra ScheduleServicePage.
-    store/CallWaiterButton.tsx    barra fixa da mesa: "Chamar garçom", "Pedir a conta" e a comanda (TableComanda); só usada por TablePage
-    store/StoreHeader.tsx, MenuList.tsx, LocationsList.tsx, ContactForm.tsx
-    producer/*                    shell/rotas protegidas do dashboard
+    store/StoreCatalogView.tsx    corpo do catálogo - COMPARTILHADO entre StorePage e TablePage. Loja fora do ar
+                                   (404 "Loja indisponível no momento") mostra StoreUnavailable. Tem o botão
+                                   "Agendar serviço" e o AccountPill ("Entrar" discreto; some na mesa).
+    store/CallWaiterButton.tsx, TableComanda.tsx, StoreHeader.tsx, MenuList.tsx, LocationsList.tsx, ContactForm.tsx
+    producer/RequireProducer.tsx  porta do painel: decide a tela (entrar, cadastrar o negócio, ativar,
+                                   escolher empresa, assistente "O que você vende?", suspensa, painel)
+    producer/gate/*               as telas do primeiro acesso e dos problemas de conta/empresa
+    producer/ProducerShell.tsx    topo com seletor de empresa, "Minha conta Maaxis", "Sair" e a faixa de suporte
+    producer/PlanCard.tsx, PlanLimitNotice.tsx   plano/limites (de /me) e aviso amigável de PLAN_LIMIT
+    auth/AuthCard.tsx             cartão claro das telas de entrada/primeiro acesso
     ui/Button.tsx, Card.tsx, Input.tsx, LogoSpinner.tsx
-  services/       store.service.ts, table.service.ts, producer.service.ts, producer-auth.service.ts,
-                  client-auth.service.ts, appointment.service.ts
-  hooks/          useStoreCatalog.ts, useTableInfo.ts, useProducer*.ts, useAvailability.ts,
-                  useClientAppointmentMutations.ts
-  lib/            api.ts, queryClient.ts, clientAuth.ts (sessão do cliente final no navegador)
-  types/domain.ts, types/producer.ts, types/client.ts
+  services/       store, table, appointment, producer, comanda, novidades, me, organization, contact
+  hooks/          useStoreCatalog, useTableInfo, useProducer*, useAvailability, usePlanLimit, ...
+  lib/            api.ts (axios + interceptors), errors.ts (códigos/mensagens/PLAN_LIMIT), plan.ts, team.ts,
+                  schedule.ts, queryClient.ts, single-flight.ts
+  types/          domain.ts, producer.ts, client.ts, maaxis.ts (formato do GET /me)
 ```
 
 ## Rotas (`src/App.tsx`)
 
 - `/` → 404
-- `/producer/login`, `/producer` (+ filhas `store`, `products`, `categories`, `locations`) →
-  dashboard protegido (`ProducerProtectedRoute`)
-- `/privacy`, `/cancel`
-- `/:slug` → `StorePage` (catálogo público de uma loja)
-- `/:slug/mesa/:token` → `TablePage` (catálogo + botão "Chamar garçom")
-- `/:slug/agendar` → `ScheduleServicePage` (fluxo de agendamento de serviço)
+- `/auth/callback` → `CallbackPage` (volta do login); `/entrar` → `EntryPage`; `/producer/login` redireciona
+  para `/entrar`
+- `/producer` (+ filhas `store`, `products`, `categories`, `locations`, `team`, `tables`, `agenda`,
+  `novidades`) → painel, protegido por `RequireProducer`
+- `/privacy`, `/terms`, `/about`, `/contact`, `/cancel`, `/excluir-conta` (`/account-deletion` redireciona)
+- `/:slug` → `StorePage`; `/:slug/mesa/:token` → `TablePage`; `/:slug/agendar` → `ScheduleServicePage`
 - `*` → 404
 
-## Agendamento de serviço (`/:slug/agendar`, mais recente)
+Slugs `entrar`, `producer`, `auth` etc. ficam sombreados pelas rotas fixas.
 
-Fluxo completo em `ScheduleServicePage.tsx` (um arquivo só, no mesmo estilo de
-`ProducerLoginPage.tsx`/`ProducerStorePage.tsx` - página grande e autocontida, não fragmentada em
-vários componentes pequenos): escolher serviço(s) → (se agendável) localização/data/horário
-(`GET /public/store/:slug/availability`) → **cadastro inline** se a pessoa ainda não tem sessão de
-cliente salva neste navegador → `POST /client/appointments`. Sempre nasce com status PENDING.
+## Login único Maaxis (sessões)
 
-- **Cadastro inline reaproveita o `/auth/register` de verdade** (CPF/CNPJ + nome + e-mail/senha +
-  aceite de termos e LGPD), o mesmo endpoint usado pelo app `mostra-ai-mobile-client`. Cria só a
-  conta (não cria loja nenhuma) e já usa o `access_token` devolvido pra criar o agendamento na
-  sequência. **Envie só os campos que `RegisterDto` aceita no servidor** (`email`, `password`,
-  `name`, `document`, `document_type`, `accepted_app_terms`, `accepted_lgpd`) - a ValidationPipe
-  global tem `forbidNonWhitelisted: true`, então qualquer campo extra derruba a requisição com 400.
-  **Cuidado**: `services/producer-auth.service.ts` (fluxo de cadastro do PRODUTOR, não mexi nele)
-  manda campos extras (`offering_type`, `is_consumption`, `whatsapp`, `accepted_account_terms`)
-  que não existem mais no `RegisterDto` atual do servidor - parece ter ficado desatualizado depois
-  da separação entre "criar conta" e "criar loja" (`mostra-ai-server`, tarefa antiga de outra
-  sessão). Não copiei esse padrão pro cadastro do cliente por isso, mas vale investigar/corrigir
-  esse arquivo numa sessão futura se o cadastro de produtor pelo site estiver quebrado.
-- **Sessão do cliente fica em `localStorage`, chave própria** (`mostraai.webclient.*`, ver
-  `lib/clientAuth.ts`) - separada da sessão do produtor (`mostraai.producer.*`,
-  `contexts/producerAuth.tsx`). As duas podem coexistir no mesmo navegador sem colidir. Não existe
-  tela de login pro cliente aqui (só cadastro) - se a pessoa já tem conta mas nunca logou nesse
-  navegador, o registro falha (e-mail duplicado) e a tela mostra uma mensagem sugerindo abrir o
-  app `mostra-ai-mobile-client` em vez disso. Login web pro cliente final não foi implementado
-  (fora do escopo desta tarefa).
-- **`StoreIdentity` no catálogo público agora tem `id`** (antes só tinha slug/nome/tema) -
-  necessário porque `POST /client/appointments` exige `store_id`. Foi uma correção feita no
-  servidor (`mostra-ai-server/src/public/store.service.ts`) junto com esta feature - se sumir de
-  novo, o agendamento quebra ao montar o payload.
-- **Duas mensagens fixas na tela**, exigidas explicitamente pelo dono do produto - não remova sem
-  confirmar de novo: (1) aviso de que o agendamento depende de aprovação do produtor e por isso
-  vale a pena agendar com antecedência; (2) aviso de que não há cancelamento por aqui - pra
-  cancelar, a pessoa precisa falar direto com o produtor (por isso a tela de sucesso mostra
-  WhatsApp/Instagram da loja).
-- Serviços agendáveis (`is_schedulable=true`) e sob consulta (`is_schedulable=false/null`) não
-  podem ser combinados no mesmo pedido (mesma regra do backend) - a tela só deixa marcar serviços
-  de um grupo por vez.
-- Datas usam uma lista simples dos próximos 21 dias (calendário local do navegador) em vez de um
-  date picker de verdade - decisão pragmática pra não adicionar dependência nova, igual ao app
-  Producer (`mostra-ai-mobile/src/app/(app)/agenda/`), que também optou por lista em vez de grid
-  de calendário.
-- **Convenção de horário UTC-como-parede**, igual ao resto do sistema: `starts_at`/`ends_at` e os
-  horários de slot (`HH:mm`) são combinados como `${data}T${hora}:00.000Z` (sem conversão real de
-  fuso - não existe timezone por Location ainda). Ver o mesmo comentário em
-  `mostra-ai-server/src/public/store.service.ts`.
+- **Não existe mais** login, cadastro, senha, recuperação de senha, verificação de e-mail, contratos,
+  assinatura Premium nem Google Play neste site. Tudo é da conta Maaxis (Core).
+- Cliente OIDC `mostra-ai-web` (público, PKCE), redirect `<site>/auth/callback`, tokens no `localStorage`
+  (gerenciados pelo `oidc-client-ts`, renovação automática). Variáveis `VITE_MAAXIS_ISSUER`,
+  `VITE_MAAXIS_CLIENT_ID`, `VITE_MAAXIS_PORTAL_URL` (ver `.env.example`; em dev o site roda em
+  `http://localhost:5174`, `vite.config.ts` com `strictPort`).
+- Dois caminhos de entrada: `login()` ("Entrar") e `signup()` ("Criar conta grátis", `screen_hint=signup`).
+- `AuthProvider` carrega a sessão (`GET /api/v1/me`) uma vez. `authStore` guarda o `me` e a empresa em uso
+  (`mostraai:currentOrgId` no `localStorage`); o interceptor do axios manda `X-Org-Id` em `/producer/*`
+  (menos `/producer/organizations*`) e em `/novidades`.
+- **Vitrine e mesa são públicas**: as rotas `/public/*` nunca levam token nem `X-Org-Id`, e um erro nelas não manda
+  ninguém ao login. Não mexa em `request-policy.ts` sem ler os testes.
+- Painel: `RequireProducer` + `decideProducerFlow`. Sem empresa → "Cadastre o seu negócio"
+  (`POST /producer/organizations`); empresa sem o MostraAi → "Ativar" (`POST .../activate`); várias empresas →
+  seletor; assistente "O que você vende?" (`PATCH /producer/store`) enquanto `setupCompleted` for falso; empresa
+  suspensa (`423 ORG_SUSPENDED`) e app desativado (`409 APP_NOT_ACTIVE`) têm tela própria. Só `appRole = admin`
+  usa o painel (quem só é parceiro vê um aviso e o app Parceiro).
+- Erros: `lib/errors.ts` (`PLAN_LIMIT` com `feature/limit/current`, `MAAXIS_UNAVAILABLE`, ...). Telas de criação
+  usam `usePlanLimit` + `PlanLimitNotice` (botão "Falar com a M.A. Axis" / "Pedir ajuda ao Suporte Axis").
+- Linguagem para o comerciante: "conta", "negócio"/"empresa". Nada de "token", "OIDC" ou "organização" na tela.
+- Equipe: convite por e-mail/WhatsApp (`/producer/team`); convite por WhatsApp abre `wa.me` com o `inviteUrl`
+  (só existe na resposta da criação, a lista de pendentes não o traz).
+- Plano: card no Resumo vem de `/me` (`entitlement`): "Gratuito" ou "Suporte Axis até dd/mm/aaaa".
+
+## Agendamento de serviço (`/:slug/agendar`)
+
+Fluxo completo em `ScheduleServicePage.tsx` (um arquivo só, página grande e autocontida): escolher serviço(s) →
+(se agendável) localização/data/horário (`GET /public/store/:slug/availability`) → confirmar →
+`POST /client/appointments`. Sempre nasce com status PENDING.
+
+- **Sem login** ao confirmar: a seleção vai para o `sessionStorage` (`auth/pending-action.ts`), a pessoa vai para
+  a conta Maaxis ("Entrar para enviar" ou "Criar conta grátis") e volta para `/:slug/agendar`; a seleção é
+  restaurada e o pedido é enviado sozinho (se a conta tem WhatsApp). O antigo cadastro inline com CPF e senha
+  (`/auth/register`) acabou.
+- **Conta sem WhatsApp**: a tela pede o número antes de enviar. O servidor não tem rota para gravar o telefone da
+  conta; por isso o número vai nas observações do agendamento ("WhatsApp para contato: ..."), ver `lib/schedule.ts`.
+- **Duas mensagens fixas na tela**, exigidas pelo dono do produto - não remova sem confirmar de novo: (1) o
+  agendamento depende de aprovação do produtor, vale agendar com antecedência; (2) não há cancelamento por aqui,
+  falar direto com o produtor (a tela de sucesso mostra WhatsApp/Instagram da loja).
+- **`StoreIdentity` no catálogo público tem `id`** (necessário: `POST /client/appointments` exige `store_id`).
+- Serviços agendáveis (`is_schedulable=true`) e sob consulta não podem ser combinados no mesmo pedido.
+- Datas: lista dos próximos 21 dias (calendário local). Horário UTC-como-parede (`${data}T${hora}:00.000Z`),
+  ver `lib/schedule.ts` e `mostra-ai-server/src/public/store.service.ts`.
+- Plano sem Agenda: `403 PLAN_LIMIT` vira "este negócio ainda não recebe agendamentos pelo site".
 
 ## Funcionalidade de mesa (mais recente)
 
@@ -132,6 +150,6 @@ os totais (`comanda` no mesmo GET) e aparece o botão "Pedir a conta".
 
 ## Como rodar
 
-`npm install`, depois `npm run dev`. Variável de ambiente: `VITE_API_BASE_URL` (ver como as
-outras chamadas em `src/lib/api.ts` a usam). Não precisou de nenhuma variável nova pra rota de
-mesa - reaproveita a mesma `VITE_API_BASE_URL`.
+`npm install`, copie `.env.example` para `.env` e ajuste; depois `npm run dev` (porta 5174). Precisa do
+`mostra-ai-server` e do Maaxis Core rodando para entrar. Testes: `npm test` (`node --test "src/**/*.test.ts"`,
+só lógica pura, sem navegador). Checagens: `npx tsc --noEmit`, `npm run lint`, `npm run build`.
