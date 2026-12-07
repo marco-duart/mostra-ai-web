@@ -2,6 +2,10 @@ import type { StoreCatalog } from "@/types/domain";
 
 export const mockStore: StoreCatalog = {
   store: {
+    id: "store-1",
+    offering_type: "PRODUCT",
+    is_consumption: true,
+    is_mixed_consumption: false,
     name: "Pastelaria Gourmet do Zé",
     whatsapp: "5562999999999",
     instagram: "pastelariadoze",
@@ -32,6 +36,7 @@ export const mockStore: StoreCatalog = {
           description: "Massa crocante com carne temperada.",
           price: 10,
           image_url: null,
+          item_type: "PRODUCT",
         },
       ],
     },

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, Section } from "@/components/ui/Card";
 import { FieldGroup, FieldLabel, Input, Textarea } from "@/components/ui/Input";
 import { SITE } from "@/constants/site";
-import { accountService } from "@/services/account.service";
+import { contactService } from "@/services/contact.service";
 import { styled } from "@/theme/stitches.config";
 import { parseApiMessage } from "@/utils/apiMessage";
 
@@ -89,7 +89,7 @@ function ContactForm() {
     }
     setLoading(true);
     try {
-      await accountService.sendContact({
+      await contactService.sendContact({
         name: form.name.trim(),
         email: form.email.trim(),
         subject: form.subject.trim(),
