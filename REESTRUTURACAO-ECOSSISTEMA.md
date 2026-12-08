@@ -161,3 +161,42 @@ conferido com `TZ` de Kiritimati e Los Angeles). Medido: `npm test` 133 -> 152; 
 problemas (os arquivos novos estão limpos; o restante é anterior); `npm run build` ok. O HTML do `StoreJobs` foi conferido por
 renderização no servidor (SSR) com 7 vagas e com lista vazia. Não testado: no navegador de verdade (visual, foco, clique) e contra
 o servidor real.
+
+
+## 14. F5: Pix da comanda (08/12/2026): feito (sem teste no navegador nem contra o servidor real)
+
+O `mostra-ai-server` cobra o Pix da comanda na conta Mercado Pago da própria empresa (`../mostra-ai-server/REESTRUTURACAO-ECOSSISTEMA.md` §10,
+`API_DOCUMENTATION.md` §12). O dono cobra e acompanha pelo painel; o site só mostra o que o servidor devolve. O que mudou aqui:
+
+- **Contrato (aditivo, tolerante).** `payments { status, methods, enabled }` em `GET /producer/store` e `GET /me` (por empresa); em toda comanda
+  (lista e detalhe) `paid_at`, `paid_via` e `pix { status, amount_cents, expires_at, paid_at, refunded_cents }`. Servidor antigo sem os campos:
+  `payments = null` (não aparece nada) e comanda sem pagamento. Rotas novas em `comandaService`: `createPix` (`POST .../pix`, corpo opcional
+  `{ payer }`), `getPix` (`GET .../pix`) e `cancelPix` (`POST .../pix/cancel`).
+- **Lógica pura** em `src/lib/pix.ts` (tipos em `src/types/payments.ts`): leitura tolerante, validação do QR (`qrDataUri`: PNG em base64,
+  tamanho máximo, sem prefixo duplicado; fora disso só o código), rótulos (Gerando, Aguardando pagamento, Pago, Cancelado, Vencido, Falhou,
+  Devolvido), `formatCents`, validade em Brasília (`formatBrazilDateTime`, `pixValidityLabel`), `pixOffer` (visibilidade), `describePix`,
+  `pixPollDelay`, `validatePayerEmail`/`pixRequestBody` e `classifyPixError`.
+- **Detalhe da comanda** (`ProducerComandasPanel`): botão "Cobrar no Pix" (ou "Ver Pix" se já há um aguardando) só com comanda fechada, não paga e
+  `payments.enabled`. Sem o direito do plano: `PlanLimitNotice` ("Disponível com o Suporte Axis"). Recebimento não conectado: "Conecte o Mercado
+  Pago no portal da conta" com link para a conta Maaxis, só para o dono. Comanda paga mostra "Paga no Pix" e "Recebida em dd/mm/aaaa às HH:mm"; com
+  `REFUNDED`, "Pix devolvido" e o aviso "Pix devolvido: confira a venda." (a venda não é desfeita sozinha).
+- **Folha do Pix** (`PixChargeDialog`): gera/reabre sozinha ao abrir; QR (`<img src="data:image/png;base64,...">` branco, 240 px), "Copiar código Pix"
+  (cai em `window.prompt` se a área de transferência falhar), valor em reais, "Válido até dd/mm/aaaa às HH:mm" (Brasília) e o status em português.
+  Consulta `GET .../pix` a cada 5 s por até 2 min, só com a aba visível; depois, só o botão "Atualizar". `PAID` mostra "Pagamento recebido" e a comanda
+  passa a exibir "Paga no Pix". `PAYER_REQUIRED` mostra o campo de e-mail e repete (vai `payer: { name: "Cliente", email }`). "Cancelar Pix" pede
+  confirmação. `PIX_ALREADY_PAID` ("Este Pix acabou de ser pago.") e os erros de estado desatualizado recarregam a comanda. Cancelado, vencido ou que
+  falhou: "Gerar novo Pix".
+- **Lista de comandas:** selo "Paga no Pix", "Pix aguardando" ou "Pix devolvido".
+- **Erros** (`classifyPixError`): tabela código -> frase (PAYMENTS_NOT_ACTIVE, COMANDA_NOT_CLOSED, COMANDA_ALREADY_PAID, PIX_IN_PROGRESS, PIX_NOT_PENDING,
+  PIX_ALREADY_PAID, PAYER_REQUIRED, COMANDA_NO_AMOUNT, PIX_REJECTED); `503` "Não foi possível agora, tente de novo em instantes."; `403 PLAN_LIMIT` no
+  aviso do Suporte Axis. Falha nessas chamadas só aparece na folha: a comanda nunca é derrubada.
+- **Privacidade.** Código copia-e-cola e QR vivem só no estado da folha: nada em log, `localStorage`/`sessionStorage`, URL nem cache do React Query.
+
+**Decisões.** O dono é quem tem `role = OWNER` (só ele vê "Conecte o Mercado Pago"); o nome do pagador vai fixo como "Cliente" (só o e-mail é pedido);
+`payments` vem de `GET /producer/store` (atualiza ao reabrir) e, na falta, de `GET /me`. A página de mesa pública (cliente) não mostra Pix: a cobrança é
+do painel.
+
+**Testes.** `src/lib/pix.test.ts` (39 casos: tolerância, QR, código, rótulos, moeda, validade em Brasília, selo, visibilidade, consulta de 5 s/2 min, e-mail
+do pagador, tabela de erros), conferido também com `TZ` de Kiritimati e Los Angeles. As telas não têm teste de renderização (o repo só tem `node --test`).
+**Não testado:** no navegador de verdade (visual, foco, copiar, QR real), contra o servidor real e o Mercado Pago.
+

@@ -1,3 +1,5 @@
+import type { Payments } from "./payments.ts";
+
 // Formato de `GET /api/v1/me` (mostra-ai-server, API_DOCUMENTATION §1). Só tipos: nada daqui roda no navegador.
 
 export interface MeUser {
@@ -38,6 +40,8 @@ export interface MeMembership {
   /** Acesso temporário da equipe M.A. Axis: mostra a faixa "Suporte em atendimento". */
   support: boolean;
   entitlement: Entitlement | null;
+  /** Recebimentos da empresa (F5). Ausente em servidor antigo. */
+  payments?: Payments | null;
   store: { id: string; slug: string; setupCompleted: boolean; isActive: boolean };
 }
 

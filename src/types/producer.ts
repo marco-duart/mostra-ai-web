@@ -1,5 +1,6 @@
 import type { PriceMode } from "./domain";
 import type { Entitlement } from "./maaxis";
+import type { ComandaPayment, Payments } from "./payments";
 
 export type { PriceMode };
 
@@ -37,6 +38,8 @@ export interface ProducerStore {
   createdAt: ISODateString;
   updatedAt: ISODateString;
   entitlement: Entitlement | null;
+  /** Recebimentos da empresa (F5). `null` em servidor antigo: a tela não oferece Pix. */
+  payments: Payments | null;
 }
 
 export type UpdateStoreDto = Partial<{
@@ -329,6 +332,8 @@ export interface ComandaSummary {
   subtotal: number;
   serviceFee: number;
   total: number;
+  /** Recebimento (F5): `paid_at`, `paid_via` e `pix`. Servidor antigo = sem pagamento. */
+  payment: ComandaPayment;
 }
 
 export interface ComandaDiscount {

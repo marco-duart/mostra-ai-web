@@ -1,4 +1,11 @@
 import { api } from "@/lib/api";
+import {
+  normalizeComandaPayment,
+  normalizePix,
+  normalizePixCharge,
+  pixRequestBody,
+} from "@/lib/pix";
+import type { ComandaPayment, PixCharge, PixInfo } from "@/types/payments";
 import type {
   ComandaDetail,
   ComandaFilter,
@@ -20,6 +27,10 @@ type ApiSummary = {
   subtotal: string;
   service_fee: string;
   total: string;
+  /** F5, aditivo: servidor antigo não manda. */
+  paid_at?: unknown;
+  paid_via?: unknown;
+  pix?: unknown;
 };
 
 type ApiDiscount = { type: "PERCENT" | "AMOUNT"; value: string; reason: string | null } | null;
@@ -85,6 +96,7 @@ function mapSummary(c: ApiSummary): ComandaSummary {
     subtotal: Number(c.subtotal),
     serviceFee: Number(c.service_fee),
     total: Number(c.total),
+    payment: normalizeComandaPayment(c),
   };
 }
 
@@ -183,5 +195,29 @@ export const comandaService = {
       apply_service_fee: applyServiceFee,
     });
     return mapDetail(data);
+  },
+
+  /** Gera (ou reabre) o Pix da comanda fechada. Sem `email`, vai sem corpo: o servidor pede se precisar. */
+  async createPix(id: UUID, email?: string): Promise<PixCharge> {
+    const { data } = await api.post<unknown>(
+      `/api/v1/producer/comandas/${id}/pix`,
+      pixRequestBody(email),
+    );
+    const charge = normalizePixCharge(data);
+    if (!charge) throw new Error("PIX_RESPONSE_INVALID");
+    return charge;
+  },
+
+  /** Estado do recebimento (não traz o código: para reabrir, `createPix` de novo). */
+  async getPix(id: UUID): Promise<ComandaPayment> {
+    const { data } = await api.get<unknown>(`/api/v1/producer/comandas/${id}/pix`);
+    return normalizeComandaPayment(data);
+  },
+
+  async cancelPix(id: UUID): Promise<PixInfo | null> {
+    const { data } = await api.post<{ pix?: unknown }>(
+      `/api/v1/producer/comandas/${id}/pix/cancel`,
+    );
+    return normalizePix(data?.pix);
   },
 };

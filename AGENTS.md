@@ -71,7 +71,7 @@ src/
     ui/Button.tsx, Card.tsx, Input.tsx, LogoSpinner.tsx
   services/       store, table, appointment, producer, comanda, novidades, me, organization, contact
   hooks/          useStoreCatalog, useTableInfo, useProducer*, useAvailability, usePlanLimit, ...
-  lib/            jobs.ts ("Estamos contratando": vagas do Profyla, puro e testado), api.ts (axios + interceptors), errors.ts (códigos/mensagens/PLAN_LIMIT), plan.ts, team.ts,
+  lib/            pix.ts (Pix da comanda, F5: leitura tolerante, rótulos, regras de visibilidade, erros, validade; puro e testado), jobs.ts ("Estamos contratando": vagas do Profyla, puro e testado), api.ts (axios + interceptors), errors.ts (códigos/mensagens/PLAN_LIMIT), plan.ts, team.ts,
                   schedule.ts, queryClient.ts, single-flight.ts, catalog.ts + catalog-api.ts (catálogo compartilhado:
                   formulário, etiquetas, preço por tipo, If-Match, erros; puros e testados)
   types/          domain.ts, producer.ts, client.ts, maaxis.ts (formato do GET /me)
@@ -159,6 +159,28 @@ testada em `lib/jobs.ts` (`normalizeJobs`, `formatClosesAt`, `jobsToShow`); `get
 `StoreCatalog.jobs` nunca é `undefined`. Tela: `components/store/StoreJobs.tsx` (5 vagas + "Ver todas as vagas"; "Ver vaga" abre
 `public_url` em nova aba com `rel="noopener noreferrer"`). `closes_at` é um instante UTC que no Profyla significa "fim do dia
 em Brasília": mostre sempre a data de Brasília, nunca a do navegador.
+
+## Pix da comanda (F5)
+
+O dono cobra a comanda **fechada** no Pix, na conta Mercado Pago da própria empresa (o dinheiro não passa pela Maaxis). O
+servidor faz tudo; o site só mostra. Contrato: `../mostra-ai-server/API_DOCUMENTATION.md` (§12) e `REESTRUTURACAO-ECOSSISTEMA.md` §10.
+
+- **Lógica pura e testada** em `lib/pix.ts` (+ `pix.test.ts`, tipos em `types/payments.ts`): `normalizePayments`/`normalizeComandaPayment`/
+  `normalizePixCharge` (servidor antigo sem os campos = `null`/sem pagamento), `qrDataUri` (só PNG em base64 válido vira `data:image/png;base64,...`;
+  senão a tela mostra só o código), `pixOffer` (quando aparece o botão, o aviso do plano ou o "Conecte o Mercado Pago"), `describePix`
+  (o que a folha mostra em cada estado), `pixPollDelay` (5 s por até 2 min), `classifyPixError` (código -> frase), `formatBrazilDateTime`
+  (validade sempre em Brasília), `formatCents`.
+- **Tela:** `components/producer/PixChargeDialog.tsx` (folha aberta por "Cobrar no Pix"/"Ver Pix" no detalhe da comanda em
+  `ProducerComandasPanel`). O código e o QR ficam só no estado da folha: nada em log, `localStorage`, URL nem cache do React Query.
+  `GET .../pix` não devolve o código; para reabrir, `POST` de novo (devolve o mesmo Pix, `reused: true`).
+- **Quando aparece "Cobrar no Pix":** comanda `CLOSED`, sem `paid_at`/`paid_via`, e `payments.enabled` (de `GET /producer/store`, com `/me` de
+  reserva). Sem o direito no plano (`mostra-ai.payments` falso): `PlanLimitNotice` "Disponível com o Suporte Axis". Conta sem recebimento
+  conectado: "Conecte o Mercado Pago no portal da conta" **só para o dono** (`role = OWNER`). "Paga" é `paid_at`/`paid_via` (o `status`
+  continua OPEN/CLOSED).
+- **Erros** nunca derrubam a comanda: `classifyPixError` (`PAYER_REQUIRED` pede o e-mail do pagador e repete; `PIX_ALREADY_PAID` recarrega;
+  `503` = "Não foi possível agora, tente de novo em instantes."). Estorno (`REFUNDED`): aviso "Pix devolvido: confira a venda."; a venda
+  não é desfeita sozinha.
+- Lista de comandas: selo "Paga no Pix" / "Pix aguardando" / "Pix devolvido".
 
 ## Funcionalidade de mesa (mais recente)
 

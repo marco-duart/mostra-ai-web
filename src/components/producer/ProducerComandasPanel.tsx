@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
+import { PixChargeDialog } from "@/components/producer/PixChargeDialog";
+import { PlanLimitNotice } from "@/components/producer/PlanLimitNotice";
 import { Button } from "@/components/ui/Button";
 import {
   ProducerCard,
@@ -14,7 +16,19 @@ import {
   useProducerComandaReportQuery,
   useProducerComandasQuery,
 } from "@/hooks/useProducerComandas";
+import { useAuth } from "@/contexts/AuthContext";
+import { useProducerStoreQuery } from "@/hooks/useProducerStore";
 import { useCloseProducerTableMutation } from "@/hooks/useProducerTables";
+import {
+  PAYMENTS_PLAN_LIMIT,
+  comandaPaymentBadge,
+  formatBrazilDateTime,
+  isOrgOwner,
+  pixOffer,
+  planAllowsPayments,
+  refundNotice,
+  type PaymentBadge,
+} from "@/lib/pix";
 import type { ComandaDetail, ComandaReport, ComandaSummary } from "@/types/producer";
 import { parseApiMessage } from "@/utils/apiMessage";
 import { formatPrice } from "@/utils/format";
@@ -101,6 +115,33 @@ function Line({ label, value, strong }: { label: string; value: string; strong?:
   );
 }
 
+const BADGE_COLORS: Record<PaymentBadge["tone"], { fg: string; bg: string }> = {
+  success: { fg: "#22c55e", bg: "rgba(34,197,94,0.14)" },
+  info: { fg: "#93c5fd", bg: "rgba(147,197,253,0.14)" },
+  warning: { fg: "#f59e0b", bg: "rgba(245,158,11,0.16)" },
+};
+
+/** Selo do recebimento da comanda: "Paga no Pix", "Pix aguardando" ou "Pix devolvido". */
+function PaymentBadgeView({ badge }: { badge: PaymentBadge }) {
+  const color = BADGE_COLORS[badge.tone];
+  return (
+    <span
+      style={{
+        display: "inline-block",
+        justifySelf: "start",
+        padding: "2px 10px",
+        borderRadius: 999,
+        fontSize: 12,
+        fontWeight: 700,
+        color: color.fg,
+        backgroundColor: color.bg,
+      }}
+    >
+      {badge.label}
+    </span>
+  );
+}
+
 function BucketLines({ bucket }: { bucket: ComandaReport["general"] }) {
   return (
     <>
@@ -144,6 +185,19 @@ function ComandaDetailCard({ comanda }: { comanda: ComandaDetail }) {
   const closeTable = useCloseProducerTableMutation();
   const isOpen = comanda.status === "OPEN";
   const { totals } = comanda;
+  const [pixOpen, setPixOpen] = useState(false);
+  const { currentOrg, portalUrl } = useAuth();
+  const store = useProducerStoreQuery();
+  const offer = pixOffer({
+    comandaStatus: comanda.status,
+    payment: comanda.payment,
+    payments: store.data?.payments ?? currentOrg?.payments ?? null,
+    planAllows: planAllowsPayments(store.data?.entitlement ?? currentOrg?.entitlement),
+    isOwner: isOrgOwner(currentOrg?.role),
+  });
+  const badge = comandaPaymentBadge(comanda.payment);
+  const refund = refundNotice(comanda.payment);
+  const paidAt = formatBrazilDateTime(comanda.payment.paidAt);
 
   const onClose = async () => {
     if (!window.confirm("Fechar esta comanda esquecida? Fica registrado que quem fechou foi você."))
@@ -236,6 +290,49 @@ function ComandaDetailCard({ comanda }: { comanda: ComandaDetail }) {
         <Line label="Total" value={formatPrice(totals.total)} strong />
       </div>
 
+      {badge ? (
+        <div style={{ marginTop: 12, display: "grid", gap: 6 }}>
+          <PaymentBadgeView badge={badge} />
+          {badge.label === "Paga no Pix" && paidAt ? (
+            <ProducerMuted>{`Recebida em ${paidAt}.`}</ProducerMuted>
+          ) : null}
+          {refund ? (
+            <ProducerMuted role="alert" style={{ color: "#f59e0b", fontWeight: 600 }}>
+              {refund}
+            </ProducerMuted>
+          ) : null}
+        </div>
+      ) : null}
+
+      {offer.kind === "button" ? (
+        <div style={{ marginTop: 16 }}>
+          <Button onClick={() => setPixOpen(true)}>{offer.label}</Button>
+        </div>
+      ) : null}
+      {offer.kind === "plan" ? (
+        <div style={{ marginTop: 16 }}>
+          <PlanLimitNotice limit={PAYMENTS_PLAN_LIMIT} />
+        </div>
+      ) : null}
+      {offer.kind === "connect" || offer.kind === "unavailable" ? (
+        <div style={{ marginTop: 16, display: "grid", gap: 6 }}>
+          <ProducerMuted>{offer.message}</ProducerMuted>
+          {offer.kind === "connect" && portalUrl ? (
+            <a
+              href={portalUrl}
+              target="_blank"
+              rel="noreferrer"
+              style={{ textDecoration: "underline" }}
+            >
+              Abrir a conta Maaxis
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+      {pixOpen ? (
+        <PixChargeDialog comandaId={comanda.id} onClose={() => setPixOpen(false)} />
+      ) : null}
+
       {isOpen ? (
         <div style={{ marginTop: 16, display: "grid", gap: 8 }}>
           <ProducerMuted>
@@ -266,6 +363,7 @@ function ComandaRow({
 }) {
   const forgotten =
     item.status === "OPEN" && now - new Date(item.openedAt).getTime() >= FORGOTTEN_MS;
+  const badge = comandaPaymentBadge(item.payment);
   return (
     <article style={{ ...cardStyle, outline: selected ? "2px solid #403FB9" : "none" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
@@ -278,6 +376,7 @@ function ComandaRow({
           ? `Aberta há ${elapsed(item.openedAt, now)} · ${item.itemCount} item(ns)`
           : `Fechada em ${item.closedAt ? formatDateTime(item.closedAt) : "-"} · ${item.itemCount} item(ns)`}
       </ProducerMuted>
+      {badge ? <PaymentBadgeView badge={badge} /> : null}
       {forgotten ? (
         <ProducerMuted style={{ color: "#EF3E41", fontWeight: 600 }}>
           Aberta há muito tempo. Alguém esqueceu de fechar?
@@ -370,7 +469,7 @@ export function ProducerComandasPanel() {
         </ProducerCard>
 
         {selectedId && detail.data ? (
-          <ComandaDetailCard comanda={detail.data} />
+          <ComandaDetailCard key={detail.data.id} comanda={detail.data} />
         ) : (
           <ProducerCard>
             <ProducerSectionTitle>Detalhes</ProducerSectionTitle>

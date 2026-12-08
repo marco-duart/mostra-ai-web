@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { comandaService } from "@/services/comanda.service";
 import { useProducerReady } from "@/contexts/AuthContext";
@@ -40,4 +41,29 @@ export function useCloseProducerComandaMutation() {
       comandaService.close(id, applyServiceFee),
     onSuccess: () => qc.invalidateQueries({ queryKey: baseKey }),
   });
+}
+
+/** Gera (ou reabre) o Pix da comanda. O código e o QR ficam só na tela que chamou, nunca no cache. */
+export function useCreateProducerPixMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, email }: { id: UUID; email?: string }) =>
+      comandaService.createPix(id, email),
+    // Só a lista/detalhe (selo "Pix aguardando"); o resultado da mutação não vai para o cache de consultas.
+    onSuccess: () => qc.invalidateQueries({ queryKey: baseKey }),
+  });
+}
+
+export function useCancelProducerPixMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: UUID) => comandaService.cancelPix(id),
+    onSettled: () => qc.invalidateQueries({ queryKey: baseKey }),
+  });
+}
+
+/** Recarrega lista e detalhe das comandas (depois de pago, cancelado ou de um erro que mudou o estado). */
+export function useReloadProducerComandas() {
+  const qc = useQueryClient();
+  return useCallback(() => qc.invalidateQueries({ queryKey: baseKey }), [qc]);
 }

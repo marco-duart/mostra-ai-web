@@ -9,6 +9,7 @@ import {
   type ApiCategory,
   type ApiProduct,
 } from "@/lib/catalog-api";
+import { normalizePayments } from "@/lib/pix";
 import type { InviteDto } from "@/lib/team";
 import type {
   Appointment,
@@ -59,6 +60,8 @@ type ApiStore = {
   created_at: string;
   updated_at: string;
   entitlement?: ProducerStore["entitlement"];
+  /** F5, aditivo: servidor antigo não manda. */
+  payments?: unknown;
 };
 
 function mapStore(data: ApiStore): ProducerStore {
@@ -83,6 +86,7 @@ function mapStore(data: ApiStore): ProducerStore {
     createdAt: data.created_at,
     updatedAt: data.updated_at,
     entitlement: data.entitlement ?? null,
+    payments: normalizePayments(data.payments),
   };
 }
 
