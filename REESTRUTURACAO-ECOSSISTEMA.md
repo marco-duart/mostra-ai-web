@@ -97,3 +97,37 @@ Atualizar o `AGENTS.md` (sessões, rotas de login, cadastro inline, ecossistema 
 
 Nenhuma tela de senha; vitrine e mesa funcionando sem login; painel do produtor completo com a conta Maaxis;
 página `/excluir-conta` publicada.
+
+---
+
+## 12. Status da F3 (08/12/2026): feito
+
+Categorias e produtos são o catálogo compartilhado da conta (o mesmo do Dita); o web só consome o formato do
+`mostra-ai-server` (campos novos aditivos, ver `../mostra-ai-server/API_DOCUMENTATION.md` §4, §6 e §8).
+
+**Código.**
+- `src/lib/catalog-api.ts` (puro): leitura da API (`mapProduct`, `mapCategory`, tolerante a servidor sem os campos novos),
+  corpos de `POST`/`PATCH` (`createProductBody`, `updateProductBody`) e `ifMatchHeaders(version)`.
+- `src/lib/catalog.ts` (puro): rascunho e validação do formulário, `buildCreateDto`/`buildUpdateDto` (a edição manda
+  **só o que mudou**), `priceLabel` ("Sob orçamento", "a partir de", unidade), etiquetas da lista (`productBadges`),
+  `canTrackStock` (chave `catalog.stock`), textos de arquivar e `classifyCatalogError` (412, 409, 503, 403, 422).
+- `ProducerProductsPage`: tipo de preço (fixo, "a partir de", sob orçamento: esconde o preço), unidade, descrição curta e
+  detalhes, "esgotado até", categoria ("Sem categoria"), controle de estoque (estoque inicial só ao criar; na edição o
+  saldo é só leitura, em vermelho e com aviso se negativo). Sem `catalog.stock` no plano o controle fica travado com o
+  `PlanLimitNotice` ("Disponível com o Suporte Axis"). "Excluir/Remover" virou **Arquivar** (confirmação e mensagens).
+- `ProducerCategoriesPage`: criar (nome até 60), reordenar, arquivar; categoria pausada aparece com a etiqueta "Pausada".
+- `MenuList` (vitrine e mesa): `priceLabel` com `price_mode` e `unit`.
+- `If-Match`: a edição envia a `version` carregada (também em `PATCH .../scheduling`, atualizando a versão da tela depois).
+  `412 VERSION_CONFLICT`: "Este item foi alterado em outro lugar. Recarregamos os dados." e a lista/formulário recarregam.
+  `409 CATALOG_NOT_MIGRATED` e `503 MAAXIS_UNAVAILABLE` têm texto próprio (ver `classifyCatalogError`).
+- Criar produto agora é **uma** chamada (a categoria vai no `POST`; antes eram `POST` + `PATCH`).
+
+**Testes.** O repo usa `node --test` (sem Vitest/RTL/jsdom), então a lógica foi extraída para módulos puros e testada ali:
+`src/lib/catalog.test.ts` e `src/lib/catalog-api.test.ts`. Telas (React) não têm teste de renderização.
+
+**Limites conhecidos.**
+- Sem rota de renomear/pausar categoria no servidor (só `POST`, `reorder` e `DELETE`): a tela não oferece renomear nem
+  pausar (só mostra a etiqueta quando a pausa vem do Dita).
+- O servidor não aceita `unit` vazio no `PATCH`: apagar a unidade na tela não a remove.
+- Não há dado sobre o Dita estar ativo na conta (`GET /me` não traz os apps): o formulário diz "se a sua conta usa o
+  Dita, este produto também aparece lá" em vez de afirmar.

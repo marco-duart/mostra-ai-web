@@ -71,7 +71,8 @@ src/
   services/       store, table, appointment, producer, comanda, novidades, me, organization, contact
   hooks/          useStoreCatalog, useTableInfo, useProducer*, useAvailability, usePlanLimit, ...
   lib/            api.ts (axios + interceptors), errors.ts (códigos/mensagens/PLAN_LIMIT), plan.ts, team.ts,
-                  schedule.ts, queryClient.ts, single-flight.ts
+                  schedule.ts, queryClient.ts, single-flight.ts, catalog.ts + catalog-api.ts (catálogo compartilhado:
+                  formulário, etiquetas, preço por tipo, If-Match, erros; puros e testados)
   types/          domain.ts, producer.ts, client.ts, maaxis.ts (formato do GET /me)
 ```
 
@@ -134,6 +135,20 @@ Fluxo completo em `ScheduleServicePage.tsx` (um arquivo só, página grande e au
 - Datas: lista dos próximos 21 dias (calendário local). Horário UTC-como-parede (`${data}T${hora}:00.000Z`),
   ver `lib/schedule.ts` e `mostra-ai-server/src/public/store.service.ts`.
 - Plano sem Agenda: `403 PLAN_LIMIT` vira "este negócio ainda não recebe agendamentos pelo site".
+
+## Catálogo compartilhado (F3)
+
+Categorias e produtos são do catálogo da conta Maaxis (o mesmo do Dita); o `mostra-ai-server` guarda a projeção e as
+rotas `/producer/categories` e `/producer/products` seguem as mesmas, com campos novos.
+
+- Produto: `price_mode` (`FIXED|FROM|QUOTE`; QUOTE vem com `price: 0` e a vitrine mostra "Sob orçamento"), `unit`,
+  `details`, `status`, `sold_out_until`, `track_stock`, `stock_quantity` (texto, só produtor, pode ser negativo),
+  `version`. `is_available` é calculado. Estoque (`track_stock`) exige `catalog.stock` no plano.
+- "Excluir" é **arquivar** (textos "Arquivar"); some da lista.
+- Editar manda `If-Match: "<version>"`; `412 VERSION_CONFLICT` recarrega. A edição manda só os campos alterados
+  (`buildUpdateDto`). `stock_quantity` nunca vai no `PATCH`.
+- Lógica em `lib/catalog.ts`/`lib/catalog-api.ts` (testável com `node --test`); a página só liga a tela.
+- Categorias: o servidor não tem renomear/pausar ainda (só criar, reordenar, arquivar).
 
 ## Funcionalidade de mesa (mais recente)
 
