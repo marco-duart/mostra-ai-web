@@ -1,12 +1,14 @@
 import { api } from "@/lib/api";
+import { normalizeJobs } from "@/lib/jobs";
 import type { ContactPayload, StoreCatalog } from "@/types/domain";
 import type { AvailabilityResult } from "@/types/client";
 
 export async function getStoreBySlug(slug: string): Promise<StoreCatalog> {
-  const { data } = await api.get<StoreCatalog>(
+  const { data } = await api.get<Omit<StoreCatalog, "jobs"> & { jobs?: unknown }>(
     `/api/v1/public/store/${encodeURIComponent(slug)}`,
   );
-  return data;
+  // `jobs` é aditivo (F4): servidor antigo não manda; itens quebrados são descartados.
+  return { ...data, jobs: normalizeJobs(data.jobs) };
 }
 
 /**

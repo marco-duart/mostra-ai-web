@@ -131,3 +131,33 @@ Categorias e produtos são o catálogo compartilhado da conta (o mesmo do Dita);
 - O servidor não aceita `unit` vazio no `PATCH`: apagar a unidade na tela não a remove.
 - Não há dado sobre o Dita estar ativo na conta (`GET /me` não traz os apps): o formulário diz "se a sua conta usa o
   Dita, este produto também aparece lá" em vez de afirmar.
+
+
+## 13. F4: "Estamos contratando" (08/12/2026): feito
+
+A rota pública `GET /api/v1/public/store/:slug` do `mostra-ai-server` passou a devolver `jobs` (aditivo): até 20 vagas abertas e
+não vencidas do Profyla da empresa, `{ id (texto), title, location, modality, regime, public_url, closes_at }`, por `closes_at`
+crescente (sem prazo por último) e depois título; `[]` quando não há (`../mostra-ai-server/REESTRUTURACAO-ECOSSISTEMA.md` §9.4,
+`API_DOCUMENTATION.md`, `PUBLIC_WEB_ROUTES_DETAILED.md`). O que mudou aqui:
+
+- **Lógica pura** em `src/lib/jobs.ts`: `normalizeJobs` (campo ausente, nulo ou de outro tipo = `[]`; ignora item sem `title` ou
+  sem `public_url` http/https; `closes_at` inválido vira `null`; repetidos por `id` somem; trava de 20), `formatClosesAt`
+  ("dd/mm/aaaa" no dia de **Brasília**, `America/Sao_Paulo`, e não no do navegador; plano B com UTC-3 fixo se faltar `Intl` com
+  fuso), `closesAtLabel` ("Inscrições até dd/mm/aaaa"), `jobDetails` e `jobsToShow` (5 + resto).
+- **Tipos e serviço**: `StoreJob` e `StoreCatalog.jobs` (sempre presente, `[]` sem vagas) em `src/types/domain.ts`;
+  `getStoreBySlug` aplica `normalizeJobs`. Servidor antigo sem o campo continua funcionando.
+- **Tela**: `src/components/store/StoreJobs.tsx`, montada em `StoreCatalogView` (a página `/:slug`) entre "Onde encontrar" e "Fale
+  com a loja": depois do cardápio e dos locais, que são o que o cliente veio buscar, e antes do formulário de contato. Seção
+  `aria-labelledby` com o título "Estamos contratando"; lista semântica (`ul`/`li`); cada vaga mostra título, local · modalidade ·
+  regime e "Inscrições até dd/mm/aaaa" (só com prazo); o link "Ver vaga" abre `public_url` em nova aba com
+  `rel="noopener noreferrer"` e `aria-label` "Ver vaga: <título> (abre em nova aba)". Mostra 5; com mais, o botão "Ver todas as
+  vagas (N)" (`aria-expanded`, `aria-controls`) expande e vira "Mostrar menos vagas". Sem vagas, nenhum bloco.
+- **Página de mesa não mostra**: `StoreCatalogView` ganhou `showJobs` (padrão `true`); `TablePage` passa `false` (quem está na mesa
+  está sendo atendido, e o QR de mesa não é lugar de vaga).
+- **Fuso**: `closes_at` é um instante UTC (no Profyla, "fim do dia em Brasília", ex.: `2026-12-10T02:59:59.999Z` = 09/12).
+
+Testes: `src/lib/jobs.test.ts` (19 casos: tolerância, filtros, http/https, `closes_at`, ordem, data em Brasília, limite de 5; também
+conferido com `TZ` de Kiritimati e Los Angeles). Medido: `npm test` 133 -> 152; `npx tsc --noEmit` 0 erros; `npm run lint` 103 -> 102
+problemas (os arquivos novos estão limpos; o restante é anterior); `npm run build` ok. O HTML do `StoreJobs` foi conferido por
+renderização no servidor (SSR) com 7 vagas e com lista vazia. Não testado: no navegador de verdade (visual, foco, clique) e contra
+o servidor real.

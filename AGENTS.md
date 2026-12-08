@@ -60,7 +60,8 @@ src/
     store/StoreCatalogView.tsx    corpo do catálogo - COMPARTILHADO entre StorePage e TablePage. Loja fora do ar
                                    (404 "Loja indisponível no momento") mostra StoreUnavailable. Tem o botão
                                    "Agendar serviço" e o AccountPill ("Entrar" discreto; some na mesa).
-    store/CallWaiterButton.tsx, TableComanda.tsx, StoreHeader.tsx, MenuList.tsx, LocationsList.tsx, ContactForm.tsx
+    store/CallWaiterButton.tsx, TableComanda.tsx, StoreHeader.tsx, MenuList.tsx, LocationsList.tsx, ContactForm.tsx,
+                                   StoreJobs.tsx ("Estamos contratando")
     producer/RequireProducer.tsx  porta do painel: decide a tela (entrar, cadastrar o negócio, ativar,
                                    escolher empresa, assistente "O que você vende?", suspensa, painel)
     producer/gate/*               as telas do primeiro acesso e dos problemas de conta/empresa
@@ -70,7 +71,7 @@ src/
     ui/Button.tsx, Card.tsx, Input.tsx, LogoSpinner.tsx
   services/       store, table, appointment, producer, comanda, novidades, me, organization, contact
   hooks/          useStoreCatalog, useTableInfo, useProducer*, useAvailability, usePlanLimit, ...
-  lib/            api.ts (axios + interceptors), errors.ts (códigos/mensagens/PLAN_LIMIT), plan.ts, team.ts,
+  lib/            jobs.ts ("Estamos contratando": vagas do Profyla, puro e testado), api.ts (axios + interceptors), errors.ts (códigos/mensagens/PLAN_LIMIT), plan.ts, team.ts,
                   schedule.ts, queryClient.ts, single-flight.ts, catalog.ts + catalog-api.ts (catálogo compartilhado:
                   formulário, etiquetas, preço por tipo, If-Match, erros; puros e testados)
   types/          domain.ts, producer.ts, client.ts, maaxis.ts (formato do GET /me)
@@ -149,6 +150,15 @@ rotas `/producer/categories` e `/producer/products` seguem as mesmas, com campos
   (`buildUpdateDto`). `stock_quantity` nunca vai no `PATCH`.
 - Lógica em `lib/catalog.ts`/`lib/catalog-api.ts` (testável com `node --test`); a página só liga a tela.
 - Categorias: o servidor não tem renomear/pausar ainda (só criar, reordenar, arquivar).
+
+## "Estamos contratando" (F4)
+
+`StoreCatalogView` mostra, entre "Onde encontrar" e o contato, as vagas abertas do Profyla (`jobs` de
+`GET /public/store/:slug`, aditivo, `[]` sem vagas; só na página `/:slug`, a de mesa passa `showJobs={false}`). Lógica pura e
+testada em `lib/jobs.ts` (`normalizeJobs`, `formatClosesAt`, `jobsToShow`); `getStoreBySlug` já entrega `jobs` normalizado, então
+`StoreCatalog.jobs` nunca é `undefined`. Tela: `components/store/StoreJobs.tsx` (5 vagas + "Ver todas as vagas"; "Ver vaga" abre
+`public_url` em nova aba com `rel="noopener noreferrer"`). `closes_at` é um instante UTC que no Profyla significa "fim do dia
+em Brasília": mostre sempre a data de Brasília, nunca a do navegador.
 
 ## Funcionalidade de mesa (mais recente)
 

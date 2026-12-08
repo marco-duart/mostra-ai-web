@@ -7,6 +7,7 @@ import { StoreHeader } from "@/components/store/StoreHeader";
 import { LocationsList } from "@/components/store/LocationsList";
 import { MenuList } from "@/components/store/MenuList";
 import { ContactForm } from "@/components/store/ContactForm";
+import { StoreJobs } from "@/components/store/StoreJobs";
 import { LogoSpinner } from "@/components/ui/LogoSpinner";
 import { useStoreCatalog } from "@/hooks/useStoreCatalog";
 import { getStoreThemeVars, resolveCatalogLabel } from "@/utils/format";
@@ -41,6 +42,8 @@ interface Props {
   footer?: ReactNode;
   /** Mostra o "Entrar" discreto no topo (some na página de mesa, onde ninguém precisa entrar). */
   showAccount?: boolean;
+  /** Mostra "Estamos contratando" (vagas do Profyla). Só na página pública da loja; a página de mesa não mostra. */
+  showJobs?: boolean;
 }
 
 /**
@@ -49,7 +52,7 @@ interface Props {
  * (/:slug/mesa/:token), que renderiza o mesmo catálogo com um botão extra
  * de "Chamar garçom" fixo no rodapé.
  */
-export function StoreCatalogView({ slug, footer, showAccount = true }: Props) {
+export function StoreCatalogView({ slug, footer, showAccount = true, showJobs = true }: Props) {
   const state = useStoreCatalog(slug);
 
   const themeVars = useMemo(() => {
@@ -87,7 +90,7 @@ export function StoreCatalogView({ slug, footer, showAccount = true }: Props) {
     );
   }
 
-  const { store, current_location, locations, menu } = state.data;
+  const { store, current_location, locations, menu, jobs } = state.data;
   const catalogLabel = resolveCatalogLabel(
     store.offering_type,
     store.is_consumption,
@@ -122,6 +125,13 @@ export function StoreCatalogView({ slug, footer, showAccount = true }: Props) {
             <LocationsList
               locations={locations.length ? locations : current_location ? [current_location] : []}
             />
+          </Section>
+        )}
+
+        {showJobs && jobs.length > 0 && (
+          <Section aria-labelledby="estamos-contratando">
+            <SectionTitle id="estamos-contratando">Estamos contratando</SectionTitle>
+            <StoreJobs jobs={jobs} />
           </Section>
         )}
 

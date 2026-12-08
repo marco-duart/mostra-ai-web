@@ -54,11 +54,30 @@ export interface MenuCategory {
   products: Product[];
 }
 
+/** Vaga aberta do Profyla ("Estamos contratando"), já normalizada por `normalizeJobs` (lib/jobs.ts). */
+export interface StoreJob {
+  /** Texto (id da vaga no Profyla), nunca uuid. */
+  id: string;
+  title: string;
+  location: string | null;
+  modality: string | null;
+  regime: string | null;
+  /** Sempre http/https. */
+  public_url: string;
+  /** Instante ISO (UTC) do fim do prazo ("fim do dia em Brasília") ou `null`. */
+  closes_at: string | null;
+}
+
 export interface StoreCatalog {
   store: StoreIdentity;
   current_location: StoreLocation | null;
   locations: StoreLocation[];
   menu: MenuCategory[];
+  /**
+   * Vagas abertas ("Estamos contratando"). O servidor antigo não manda o campo: o serviço
+   * (`getStoreBySlug`) sempre entrega a lista normalizada, vazia quando não há vagas.
+   */
+  jobs: StoreJob[];
 }
 
 export interface ContactPayload {

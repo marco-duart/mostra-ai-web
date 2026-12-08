@@ -81,6 +81,7 @@ export function TablePage() {
     <StoreCatalogView
       slug={state.data.store_slug}
       showAccount={false}
+      showJobs={false}
       footer={
         <CallWaiterButton
           token={token!}

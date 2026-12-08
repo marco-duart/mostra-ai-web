@@ -24,6 +24,7 @@ export const mockStore: StoreCatalog = {
     is_current_active: true,
   },
   locations: [],
+  jobs: [],
   menu: [
     {
       category_id: "c1",
