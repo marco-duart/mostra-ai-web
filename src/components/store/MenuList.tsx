@@ -1,5 +1,6 @@
 import { styled } from "@/theme/stitches.config";
 import type { MenuCategory } from "@/types/domain";
+import { priceLabel } from "@/lib/catalog";
 import { formatPrice } from "@/utils/format";
 
 const CategoryBlock = styled("div", {
@@ -76,7 +77,9 @@ export function MenuList({ menu }: Props) {
               <ProductInfo>
                 <ProductName>{p.name}</ProductName>
                 {p.description && <ProductDesc>{p.description}</ProductDesc>}
-                <ProductPrice>{formatPrice(p.price)}</ProductPrice>
+                <ProductPrice>
+                  {priceLabel(p.price_mode, p.price, p.unit, formatPrice)}
+                </ProductPrice>
               </ProductInfo>
               <Thumb
                 style={{
