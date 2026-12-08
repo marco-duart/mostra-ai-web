@@ -1,4 +1,14 @@
 import { api } from "@/lib/api";
+import {
+  createProductBody,
+  ifMatchHeaders,
+  mapCategory,
+  mapProduct,
+  mapUploadedImage,
+  updateProductBody,
+  type ApiCategory,
+  type ApiProduct,
+} from "@/lib/catalog-api";
 import type { InviteDto } from "@/lib/team";
 import type {
   Appointment,
@@ -16,7 +26,6 @@ import type {
   ProducerProduct,
   ProducerStore,
   ProducerTable,
-  ProductItemType,
   QueueItem,
   ReorderCategoriesDto,
   Team,
@@ -24,6 +33,7 @@ import type {
   UpdateProductDto,
   UpdateProductSchedulingDto,
   UpdateStoreDto,
+  UploadedProductImage,
   UUID,
 } from "@/types/producer";
 
@@ -76,22 +86,6 @@ function mapStore(data: ApiStore): ProducerStore {
   };
 }
 
-type ApiCategory = {
-  id: string;
-  store_id: string;
-  name: string;
-  sort_order: number;
-};
-
-function mapCategory(data: ApiCategory): ProducerCategory {
-  return {
-    id: data.id,
-    storeId: data.store_id,
-    name: data.name,
-    sortOrder: data.sort_order,
-  };
-}
-
 type ApiLocation = {
   id: string;
   store_id: string;
@@ -125,36 +119,6 @@ function mapLocation(data: ApiLocation): ProducerLocation {
       openTime: schedule.open_time,
       closeTime: schedule.close_time,
     })),
-  };
-}
-
-type ApiProduct = {
-  id: string;
-  store_id: string;
-  category_id: string | null;
-  name: string;
-  description: string | null;
-  price: number;
-  image_url: string | null;
-  is_available: boolean;
-  item_type: ProductItemType;
-  is_schedulable: boolean | null;
-  duration_minutes: number | null;
-};
-
-function mapProduct(data: ApiProduct): ProducerProduct {
-  return {
-    id: data.id,
-    storeId: data.store_id,
-    categoryId: data.category_id,
-    name: data.name,
-    description: data.description,
-    price: data.price,
-    imageUrl: data.image_url,
-    isAvailable: data.is_available,
-    itemType: data.item_type,
-    isSchedulable: data.is_schedulable,
-    durationMinutes: data.duration_minutes,
   };
 }
 
@@ -398,7 +362,8 @@ export const producerService = {
   async reorderCategories(dto: ReorderCategoriesDto): Promise<void> {
     await api.patch("/api/v1/producer/categories/reorder", { ids: dto.ids });
   },
-  async deleteCategory(id: UUID): Promise<void> {
+  /** "Excluir" no servidor é arquivar: a categoria some e os produtos dela ficam sem categoria. */
+  async archiveCategory(id: UUID): Promise<void> {
     await api.delete(`/api/v1/producer/categories/${id}`);
   },
 
@@ -442,37 +407,24 @@ export const producerService = {
     return mapProduct(data);
   },
   async createProduct(dto: CreateProductDto): Promise<ProducerProduct> {
-    const createPayload = {
-      name: dto.name,
-      ...(dto.description !== undefined ? { description: dto.description } : {}),
-      price: dto.price,
-      ...(dto.imageUrl !== undefined ? { image_url: dto.imageUrl } : {}),
-    };
-    const { data: created } = await api.post<ApiProduct>(
+    // Categoria, unidade, preço por tipo e estoque inicial já vão na criação (uma chamada só).
+    const { data } = await api.post<ApiProduct>(
       "/api/v1/producer/products",
-      createPayload,
+      createProductBody(dto),
     );
-
-    if (dto.categoryId) {
-      const { data: updated } = await api.patch<ApiProduct>(
-        `/api/v1/producer/products/${created.id}`,
-        { category_id: dto.categoryId },
-      );
-      return mapProduct(updated);
-    }
-
-    return mapProduct(created);
+    return mapProduct(data);
   },
-  async updateProduct(id: UUID, dto: UpdateProductDto): Promise<ProducerProduct> {
-    const payload = {
-      ...(dto.name !== undefined ? { name: dto.name } : {}),
-      ...(dto.description !== undefined ? { description: dto.description } : {}),
-      ...(dto.price !== undefined ? { price: dto.price } : {}),
-      ...(dto.categoryId !== undefined ? { category_id: dto.categoryId } : {}),
-      ...(dto.imageUrl !== undefined ? { image_url: dto.imageUrl } : {}),
-      ...(dto.isAvailable !== undefined ? { is_available: dto.isAvailable } : {}),
-    };
-    const { data } = await api.patch<ApiProduct>(`/api/v1/producer/products/${id}`, payload);
+  /** `version` (a que a tela carregou) vai no `If-Match`: item alterado em outro lugar responde `412 VERSION_CONFLICT`. */
+  async updateProduct(
+    id: UUID,
+    dto: UpdateProductDto,
+    version?: number | null,
+  ): Promise<ProducerProduct> {
+    const { data } = await api.patch<ApiProduct>(
+      `/api/v1/producer/products/${id}`,
+      updateProductBody(dto),
+      { headers: ifMatchHeaders(version) },
+    );
     return mapProduct(data);
   },
   /**
@@ -483,6 +435,7 @@ export const producerService = {
   async updateProductScheduling(
     id: UUID,
     dto: UpdateProductSchedulingDto,
+    version?: number | null,
   ): Promise<ProducerProduct> {
     const payload = {
       ...(dto.itemType !== undefined ? { item_type: dto.itemType } : {}),
@@ -492,16 +445,18 @@ export const producerService = {
     const { data } = await api.patch<ApiProduct>(
       `/api/v1/producer/products/${id}/scheduling`,
       payload,
+      { headers: ifMatchHeaders(version) },
     );
     return mapProduct(data);
   },
-  async deleteProduct(id: UUID): Promise<void> {
+  /** "Excluir" no servidor é arquivar: o produto some da lista e do cardápio (`{ deleted: true }`). */
+  async archiveProduct(id: UUID): Promise<void> {
     await api.delete(`/api/v1/producer/products/${id}`);
   },
-  async uploadProductImage(file: File): Promise<string> {
+  async uploadProductImage(file: File): Promise<UploadedProductImage> {
     const formData = new FormData();
     formData.append("file", file);
-    const { data } = await api.post<{ image_url: string }>(
+    const { data } = await api.post<{ image_url: string; image_public_id?: string | null }>(
       "/api/v1/producer/products/upload-image",
       formData,
       {
@@ -510,7 +465,7 @@ export const producerService = {
         },
       },
     );
-    return data.image_url;
+    return mapUploadedImage(data);
   },
 
   // ---- Mesas (Tables) + Chamados -----------------------------------------

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { producerService } from "@/services/producer.service";
 import { useProducerReady } from "@/contexts/AuthContext";
+import { producerProductsQueryKey } from "@/hooks/useProducerProducts";
 import type { CreateCategoryDto, ReorderCategoriesDto, UUID } from "@/types/producer";
 
 export const producerCategoriesQueryKey = ["producer", "categories"] as const;
@@ -30,10 +31,14 @@ export function useReorderProducerCategoriesMutation() {
   });
 }
 
-export function useDeleteProducerCategoryMutation() {
+export function useArchiveProducerCategoryMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: UUID) => producerService.deleteCategory(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: producerCategoriesQueryKey }),
+    mutationFn: (id: UUID) => producerService.archiveCategory(id),
+    // Os produtos da categoria arquivada ficam sem categoria: a lista de produtos também muda.
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: producerCategoriesQueryKey });
+      qc.invalidateQueries({ queryKey: producerProductsQueryKey });
+    },
   });
 }

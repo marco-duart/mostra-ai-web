@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { PlanLimitNotice } from "@/components/producer/PlanLimitNotice";
 import { usePlanLimit } from "@/hooks/usePlanLimit";
-import { parseApiMessage } from "@/utils/apiMessage";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { ProducerShell } from "@/components/producer/ProducerShell";
@@ -10,34 +9,54 @@ import {
   ProducerCard,
   ProducerMuted,
   ProducerPageHero,
+  ProducerPill,
   ProducerRow,
   ProducerSectionTitle,
   ProducerStack,
 } from "@/components/producer/ProducerUI";
 import {
   useCreateProducerCategoryMutation,
-  useDeleteProducerCategoryMutation,
+  useArchiveProducerCategoryMutation,
   useProducerCategoriesQuery,
   useReorderProducerCategoriesMutation,
 } from "@/hooks/useProducerCategories";
+import {
+  ARCHIVE_TEXT,
+  CATEGORY_NAME_MAX,
+  classifyCatalogError,
+  sortCategories,
+  validateCategoryName,
+} from "@/lib/catalog";
 
 export function ProducerCategoriesPage() {
   const planLimit = usePlanLimit();
   const categoriesQuery = useProducerCategoriesQuery();
   const createCategory = useCreateProducerCategoryMutation();
-  const deleteCategory = useDeleteProducerCategoryMutation();
+  const archiveCategory = useArchiveProducerCategoryMutation();
   const reorderCategories = useReorderProducerCategoriesMutation();
 
   const [name, setName] = useState("");
 
   const categories = useMemo(
-    () => [...(categoriesQuery.data ?? [])].sort((a, b) => a.sortOrder - b.sortOrder),
+    () => sortCategories(categoriesQuery.data ?? []),
     [categoriesQuery.data],
   );
 
+  /** Mostra o aviso de plano ou a mensagem do erro (categoria alterada em outro lugar recarrega a lista). */
+  const showError = (err: unknown) => {
+    const error = classifyCatalogError(err);
+    if (error.kind === "plan-limit") {
+      planLimit.handle(err);
+      return;
+    }
+    if (error.kind === "version-conflict") void categoriesQuery.refetch();
+    toast.error(error.message);
+  };
+
   const onCreate = async () => {
-    if (name.trim().length < 2) {
-      toast.error("Nome da categoria muito curto.");
+    const invalid = validateCategoryName(name);
+    if (invalid) {
+      toast.error(invalid);
       return;
     }
     try {
@@ -45,17 +64,17 @@ export function ProducerCategoriesPage() {
       setName("");
       toast.success("Categoria criada.");
     } catch (err) {
-      if (!planLimit.handle(err)) toast.error(parseApiMessage(err));
+      showError(err);
     }
   };
 
-  const onDelete = async (id: string) => {
-    if (!window.confirm("Remover categoria?")) return;
+  const onArchive = async (id: string) => {
+    if (!window.confirm(ARCHIVE_TEXT.category.confirm)) return;
     try {
-      await deleteCategory.mutateAsync(id);
-      toast.success("Categoria removida.");
+      await archiveCategory.mutateAsync(id);
+      toast.success(ARCHIVE_TEXT.category.success);
     } catch (err) {
-      toast.error(parseApiMessage(err));
+      showError(err);
     }
   };
 
@@ -72,7 +91,7 @@ export function ProducerCategoriesPage() {
       await reorderCategories.mutateAsync({ ids: cloned.map((item) => item.id) });
       toast.success("Ordem atualizada.");
     } catch (err) {
-      toast.error(parseApiMessage(err));
+      showError(err);
     }
   };
 
@@ -86,7 +105,7 @@ export function ProducerCategoriesPage() {
           <ProducerPageHero
             stepLabel="Estrutura"
             title="Categorias"
-            subtitle="Crie, apague e reordene categorias para manter o cardápio organizado."
+            subtitle="Crie, reordene e arquive categorias para manter o cardápio organizado. Elas são compartilhadas com os outros sistemas da sua conta Maaxis."
           />
         </ProducerCard>
 
@@ -97,6 +116,8 @@ export function ProducerCategoriesPage() {
               value={name}
               onChange={(event) => setName(event.target.value)}
               placeholder="Ex.: Lanches artesanais"
+              maxLength={CATEGORY_NAME_MAX}
+              aria-label="Nome da categoria"
             />
             <Button onClick={onCreate} disabled={createCategory.isPending}>
               {createCategory.isPending ? "Criando..." : "Criar"}
@@ -124,6 +145,11 @@ export function ProducerCategoriesPage() {
                   }}
                 >
                   <strong style={{ flex: 1 }}>{category.name}</strong>
+                  {category.status === "PAUSED" ? (
+                    <ProducerPill title="Categoria pausada: não aparece no cardápio">
+                      Pausada
+                    </ProducerPill>
+                  ) : null}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -140,8 +166,8 @@ export function ProducerCategoriesPage() {
                   >
                     Descer
                   </Button>
-                  <Button variant="secondary" size="sm" onClick={() => onDelete(category.id)}>
-                    Remover
+                  <Button variant="secondary" size="sm" onClick={() => onArchive(category.id)}>
+                    {ARCHIVE_TEXT.category.button}
                   </Button>
                 </div>
               ))}

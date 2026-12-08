@@ -34,8 +34,8 @@ export function useCreateProducerProductMutation() {
 export function useUpdateProducerProductMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { id: UUID; dto: UpdateProductDto }) =>
-      producerService.updateProduct(input.id, input.dto),
+    mutationFn: (input: { id: UUID; dto: UpdateProductDto; version?: number | null }) =>
+      producerService.updateProduct(input.id, input.dto, input.version),
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: producerProductsQueryKey });
       qc.setQueryData(producerProductQueryKey(data.id), data);
@@ -46,8 +46,8 @@ export function useUpdateProducerProductMutation() {
 export function useUpdateProducerProductSchedulingMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { id: UUID; dto: UpdateProductSchedulingDto }) =>
-      producerService.updateProductScheduling(input.id, input.dto),
+    mutationFn: (input: { id: UUID; dto: UpdateProductSchedulingDto; version?: number | null }) =>
+      producerService.updateProductScheduling(input.id, input.dto, input.version),
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: producerProductsQueryKey });
       qc.setQueryData(producerProductQueryKey(data.id), data);
@@ -55,10 +55,10 @@ export function useUpdateProducerProductSchedulingMutation() {
   });
 }
 
-export function useDeleteProducerProductMutation() {
+export function useArchiveProducerProductMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: UUID) => producerService.deleteProduct(id),
+    mutationFn: (id: UUID) => producerService.archiveProduct(id),
     onSuccess: (_, id) => {
       qc.invalidateQueries({ queryKey: producerProductsQueryKey });
       qc.removeQueries({ queryKey: producerProductQueryKey(id) });
