@@ -52,6 +52,7 @@ const FEATURE_NAME: Record<string, string> = {
   "mostra-ai.comanda": "A comanda digital",
   "mostra-ai.appointments": "A agenda de serviços",
   "mostra-ai.payments": "O recebimento de pagamentos",
+  "catalog.stock": "O controle de estoque",
 };
 
 /** Dados do `403 PLAN_LIMIT`, ou `null` se o erro é outro. */
@@ -109,6 +110,8 @@ const CODE_MESSAGES: Record<string, string> = {
   NOT_A_MEMBER: "Você não faz parte desta empresa.",
   ORG_DOCUMENT_TAKEN: "Já existe uma empresa cadastrada com esse CPF ou CNPJ.",
   ALREADY_MEMBER: "Essa pessoa já faz parte da equipe.",
+  VERSION_CONFLICT: "Este item foi alterado em outro lugar. Recarregamos os dados.",
+  CATALOG_NOT_MIGRATED: "Seu catálogo está sendo atualizado. Tente novamente em alguns minutos.",
 };
 
 export function apiErrorMessage(

@@ -1,6 +1,7 @@
 export type DeliveryMode = "DELIVERY_ONLY" | "PICKUP_ONLY" | "BOTH" | "NEGOTIATE";
 export type OfferingType = "PRODUCT" | "SERVICE" | "BOTH";
 export type ProductItemType = "PRODUCT" | "SERVICE";
+export type PriceMode = "FIXED" | "FROM" | "QUOTE";
 
 export interface StoreIdentity {
   // Exposto pelo backend a partir da correção feita junto com o fluxo de
@@ -33,7 +34,12 @@ export interface Product {
   id: string;
   name: string;
   description: string | null;
+  /** `0` quando `price_mode` é `QUOTE` (sob orçamento). */
   price: number;
+  /** Ausente em servidor antigo: vale `FIXED`. */
+  price_mode?: PriceMode;
+  /** "un", "kg", "h"... */
+  unit?: string | null;
   image_url: string | null;
   item_type: ProductItemType;
   // Só relevante quando item_type=SERVICE - ver ESPECIFICACAO-AGENDA.md.

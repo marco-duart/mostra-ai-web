@@ -1,4 +1,7 @@
+import type { PriceMode } from "./domain";
 import type { Entitlement } from "./maaxis";
+
+export type { PriceMode };
 
 export type UUID = string;
 export type ISODateString = string;
@@ -48,14 +51,24 @@ export type UpdateStoreDto = Partial<{
   themeSecondaryColor: string;
 }>;
 
+/** Situação de categoria e produto no catálogo da conta (arquivados nem chegam ao painel). */
+export type CatalogStatus = "ACTIVE" | "PAUSED";
+
 export interface ProducerCategory {
+  /** Id do catálogo da conta Maaxis (uuid v7). */
   id: UUID;
   storeId: UUID;
   name: string;
   sortOrder: number;
+  /** `status === "ACTIVE"`: categoria pausada não aparece na vitrine. */
+  isAvailable: boolean;
+  status: CatalogStatus;
+  /** Versão do catálogo; vai no `If-Match` ao editar. */
+  version: number;
 }
 
 export interface CreateCategoryDto {
+  /** Até 60 caracteres. */
   name: string;
 }
 
@@ -102,9 +115,25 @@ export interface ProducerProduct {
   categoryId: UUID | null;
   name: string;
   description: string | null;
+  /** Em reais. Item "sob orçamento" (`priceMode === "QUOTE"`) vem com `0`: mostre "Sob orçamento". */
   price: number;
+  priceMode: PriceMode;
+  /** Unidade de venda ("un", "kg", "h"), até 10 caracteres. */
+  unit: string | null;
+  /** Descrição longa (até 5000 caracteres). */
+  details: string | null;
   imageUrl: string | null;
+  /** Calculado pelo servidor: ativo e sem "esgotado até" valendo. */
   isAvailable: boolean;
+  status: CatalogStatus;
+  /** `AAAA-MM-DD`: esgotado até esse dia (inclusive); `null` = sem data. */
+  soldOutUntil: string | null;
+  trackStock: boolean;
+  /** Saldo em texto com 3 casas ("7.000"); pode ser negativo. Só o produtor vê; `null` sem controle. */
+  stockQuantity: string | null;
+  sortOrder: number;
+  /** Versão do catálogo; vai no `If-Match` ao editar. */
+  version: number;
   itemType: ProductItemType;
   // Só fazem sentido quando itemType === "SERVICE".
   isSchedulable: boolean | null;
@@ -114,14 +143,34 @@ export interface ProducerProduct {
 export interface CreateProductDto {
   name: string;
   description?: string | null;
-  price: number;
+  /** Dispensado com `priceMode: "QUOTE"`. */
+  price?: number;
+  priceMode?: PriceMode;
   categoryId?: UUID | null;
   imageUrl?: string | null;
+  unit?: string;
+  details?: string;
+  /** `AAAA-MM-DD`. */
+  soldOutUntil?: string;
+  sortOrder?: number;
+  /** `false` cria o produto pausado. */
+  isAvailable?: boolean;
+  /** Exige `catalog.stock` no plano (senão `403 PLAN_LIMIT`). */
+  trackStock?: boolean;
+  /** Só na criação e só com `trackStock`. O saldo depois só muda por movimento de estoque. */
+  initialStock?: number;
 }
 
-export type UpdateProductDto = Partial<CreateProductDto> & {
-  isAvailable?: boolean;
+export type UpdateProductDto = Partial<Omit<CreateProductDto, "initialStock" | "soldOutUntil">> & {
+  /** `null` limpa o "esgotado até". */
+  soldOutUntil?: string | null;
 };
+
+/** Resposta de `POST /producer/products/upload-image`. */
+export interface UploadedProductImage {
+  imageUrl: string;
+  imagePublicId: string | null;
+}
 
 /**
  * Configuração de Agenda do produto - endpoint separado
