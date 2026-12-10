@@ -114,6 +114,18 @@ const CODE_MESSAGES: Record<string, string> = {
   CATALOG_NOT_MIGRATED: "Seu catálogo está sendo atualizado. Tente novamente em alguns minutos.",
 };
 
+/**
+ * Mensagens de um `400` de validação, uma por campo com problema. Aceita o formato atual (`message` como lista) e o
+ * antigo do servidor (lista dentro de `message.message`), para o site continuar certo enquanto os dois convivem.
+ */
+export function apiValidationMessages(error: unknown): string[] {
+  const message = bodyOf(error)?.message;
+  const list =
+    message && typeof message === "object" && !Array.isArray(message) ? message.message : message;
+  if (typeof list === "string") return [list];
+  return Array.isArray(list) ? list : [];
+}
+
 export function apiErrorMessage(
   error: unknown,
   fallback = "Não foi possível concluir agora.",

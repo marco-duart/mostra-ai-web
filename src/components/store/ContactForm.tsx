@@ -10,6 +10,7 @@ import {
   Input,
   Textarea,
 } from "@/components/ui/Input";
+import { apiValidationMessages } from "@/lib/errors";
 import { sendContactMessage } from "@/services/store.service";
 import type { ContactPayload } from "@/types/domain";
 
@@ -86,11 +87,8 @@ export function ContactForm({ slug }: Props) {
       });
     } catch (err) {
       if (axios.isAxiosError(err) && err.response?.status === 400) {
-        const data = err.response.data as {
-          message?: { message?: string[] | string };
-        };
-        const list = data?.message?.message;
-        if (Array.isArray(list)) {
+        const list = apiValidationMessages(err);
+        if (list.length > 0) {
           const mapped: Errors = {};
           list.forEach((msg) => {
             if (msg.startsWith("customer_name")) mapped.customer_name = msg;

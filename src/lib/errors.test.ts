@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   apiErrorCode,
   apiErrorMessage,
+  apiValidationMessages,
   isNetworkError,
   orgProblemFromError,
   parsePlanLimit,
@@ -105,5 +106,21 @@ describe("mensagens de erro da API", () => {
     const offline = { request: {}, message: "Network Error" };
     assert.equal(isNetworkError(offline), true);
     assert.match(apiErrorMessage(offline), /Sem conexão/);
+  });
+});
+
+describe("mensagens de validação (400)", () => {
+  it("lê a lista de `message` no formato atual", () => {
+    assert.deepEqual(apiValidationMessages(apiError(400, { message: ["a", "b"] })), ["a", "b"]);
+  });
+  it("ainda lê o formato antigo, com a lista dentro de `message.message`", () => {
+    assert.deepEqual(apiValidationMessages(apiError(400, { message: { message: ["a"] } })), ["a"]);
+  });
+  it("texto solto vira lista de um item e corpo sem mensagem vira lista vazia", () => {
+    assert.deepEqual(apiValidationMessages(apiError(400, { message: "Dados inválidos" })), [
+      "Dados inválidos",
+    ]);
+    assert.deepEqual(apiValidationMessages(apiError(400, {})), []);
+    assert.deepEqual(apiValidationMessages({}), []);
   });
 });
