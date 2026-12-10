@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import { StorePage } from "./pages/app/customer/StorePage";
 import { TablePage } from "./pages/app/customer/TablePage";
 import { ScheduleServicePage } from "./pages/app/customer/ScheduleServicePage";
+import { HomePage } from "./pages/HomePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { TermsPage } from "./pages/TermsPage";
@@ -25,7 +26,7 @@ import { EntryPage } from "./pages/auth/EntryPage";
 export function App() {
   return (
     <Routes>
-      <Route path="/" element={<NotFoundPage />} />
+      <Route path="/" element={<HomePage />} />
       <Route path="/auth/callback" element={<CallbackPage />} />
       <Route path="/entrar" element={<EntryPage />} />
       <Route path="/producer/login" element={<Navigate to="/entrar" replace />} />
