@@ -79,6 +79,7 @@ export function PixChargeDialog({
   const reload = useReloadProducerComandas();
   const [phase, setPhase] = useState<Phase>({ name: "loading" });
   const [email, setEmail] = useState("");
+  const [payerName, setPayerName] = useState("");
   const [emailError, setEmailError] = useState<string | null>(null);
   const [latest, setLatest] = useState<PixInfo | null>(null);
   const [autoStopped, setAutoStopped] = useState(false);
@@ -92,12 +93,16 @@ export function PixChargeDialog({
   const status = pix?.status ?? null;
 
   const start = useCallback(
-    async (payerEmail?: string) => {
+    async (payerEmail?: string, name?: string) => {
       setPhase({ name: "loading" });
       setLatest(null);
       setAutoStopped(false);
       try {
-        const result = await create.mutateAsync({ id: comandaId, email: payerEmail });
+        const result = await create.mutateAsync({
+          id: comandaId,
+          email: payerEmail,
+          payerName: name,
+        });
         setNow(Date.now());
         setPhase({ name: "ready", charge: result });
       } catch (err) {
@@ -204,7 +209,7 @@ export function PixChargeDialog({
       return;
     }
     setEmailError(null);
-    void start(checked.email);
+    void start(checked.email, payerName);
   };
 
   const view = pix
@@ -245,6 +250,13 @@ export function PixChargeDialog({
               aria-label="E-mail de quem vai pagar"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
+            />
+            <Input
+              autoComplete="off"
+              placeholder="Nome de quem vai pagar (opcional)"
+              aria-label="Nome de quem vai pagar (opcional)"
+              value={payerName}
+              onChange={(event) => setPayerName(event.target.value)}
             />
             {emailError ? (
               <p role="alert" style={{ margin: 0, color: "#ef4444" }}>

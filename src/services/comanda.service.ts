@@ -198,10 +198,10 @@ export const comandaService = {
   },
 
   /** Gera (ou reabre) o Pix da comanda fechada. Sem `email`, vai sem corpo: o servidor pede se precisar. */
-  async createPix(id: UUID, email?: string): Promise<PixCharge> {
+  async createPix(id: UUID, email?: string, payerName?: string): Promise<PixCharge> {
     const { data } = await api.post<unknown>(
       `/api/v1/producer/comandas/${id}/pix`,
-      pixRequestBody(email),
+      pixRequestBody(email, payerName),
     );
     const charge = normalizePixCharge(data);
     if (!charge) throw new Error("PIX_RESPONSE_INVALID");

@@ -383,7 +383,7 @@ export function pixPollDelay(
 
 // ---- Pagador --------------------------------------------------------------------------------------------------
 
-/** Nome enviado quando só o e-mail é pedido. O app não guarda dados do pagador. */
+/** Nome enviado quando o comerciante não informa o do pagador. O app não guarda dados do pagador. */
 export const PAYER_DEFAULT_NAME = "Cliente";
 
 export type PayerResult = { ok: true; email: string } | { ok: false; error: string };
@@ -400,8 +400,10 @@ export function validatePayerEmail(raw: string): PayerResult {
 /** Corpo do `POST .../pix`: sem e-mail, sem corpo (o servidor decide se pede). */
 export function pixRequestBody(
   email?: string,
+  name?: string,
 ): { payer: { name: string; email: string } } | undefined {
-  return email ? { payer: { name: PAYER_DEFAULT_NAME, email } } : undefined;
+  if (!email) return undefined;
+  return { payer: { name: name?.trim() || PAYER_DEFAULT_NAME, email } };
 }
 
 // ---- Erros ----------------------------------------------------------------------------------------------------

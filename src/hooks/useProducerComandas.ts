@@ -47,8 +47,8 @@ export function useCloseProducerComandaMutation() {
 export function useCreateProducerPixMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, email }: { id: UUID; email?: string }) =>
-      comandaService.createPix(id, email),
+    mutationFn: ({ id, email, payerName }: { id: UUID; email?: string; payerName?: string }) =>
+      comandaService.createPix(id, email, payerName),
     // Só a lista/detalhe (selo "Pix aguardando"); o resultado da mutação não vai para o cache de consultas.
     onSuccess: () => qc.invalidateQueries({ queryKey: baseKey }),
   });

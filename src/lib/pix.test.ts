@@ -407,6 +407,14 @@ describe("e-mail do pagador", () => {
       payer: { name: "Cliente", email: "ana@exemplo.com" },
     });
   });
+  it("corpo do POST: usa o nome informado, aparado, e cai no padrão se vier vazio", () => {
+    assert.deepEqual(pixRequestBody("ana@exemplo.com", "  APRO Teste "), {
+      payer: { name: "APRO Teste", email: "ana@exemplo.com" },
+    });
+    assert.deepEqual(pixRequestBody("ana@exemplo.com", "   "), {
+      payer: { name: "Cliente", email: "ana@exemplo.com" },
+    });
+  });
 });
 
 describe("erros do Pix em português", () => {
