@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CustomerAccountCard } from "@/components/account/CustomerAccountCard";
 import { PageContent } from "@/components/layout/PageContent";
 import { Button } from "@/components/ui/Button";
 import { Card, Section, SectionTitle } from "@/components/ui/Card";
@@ -106,6 +107,11 @@ export function MyAppointmentsPage() {
           </div>
         )}
       </Section>
+      {signedIn ? (
+        <Section>
+          <CustomerAccountCard />
+        </Section>
+      ) : null}
     </PageContent>
   );
 }
