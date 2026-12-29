@@ -200,3 +200,13 @@ do painel.
 do pagador, tabela de erros), conferido também com `TZ` de Kiritimati e Los Angeles. As telas não têm teste de renderização (o repo só tem `node --test`).
 **Não testado:** no navegador de verdade (visual, foco, copiar, QR real), contra o servidor real e o Mercado Pago.
 
+## Agenda, horários e reabertura de comanda (28/12/2026)
+
+- **Produtor (`/producer/agenda`):** abas "Agendamentos" (dia/semana, filtro por situação, aviso de pendentes; confirmar,
+  recusar com motivo, remarcar, concluir, cancelar) e "Meus horários" (semana com liga/desliga e vários turnos, copiar para
+  dias úteis/todos, prévia do cliente, "Fechado hoje", folgas/horário especial/bloqueio, regras da agenda).
+- **Cliente:** `/:slug/agendar` com dias sem vaga desabilitados, horários por período, resumo e tela de sucesso;
+  `/meus-agendamentos` (rota nova) lista e cancela.
+- **Comandas:** "Reabrir comanda" na comanda fechada (escondido se paga no Pix).
+- Lógica pura: `src/lib/agenda-logic.ts`, `booking-logic.ts`, `comanda-reopen.ts` (testadas com `node --test`).
+- Sem teste no navegador contra o servidor real.

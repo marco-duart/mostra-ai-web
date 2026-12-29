@@ -15,24 +15,6 @@ export function useProducerAppointmentsQuery(params: ListAppointmentsParams) {
   });
 }
 
-export function useConfirmProducerAppointmentMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { id: UUID; estimatedCompletionAt?: string }) =>
-      producerService.confirmAppointment(input.id, input.estimatedCompletionAt),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["producer", "appointments"] }),
-  });
-}
-
-export function useRejectProducerAppointmentMutation() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { id: UUID; producerNotes?: string }) =>
-      producerService.rejectAppointment(input.id, input.producerNotes),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["producer", "appointments"] }),
-  });
-}
-
 export const producerAvailabilityQueryKey = (locationId: UUID) =>
   ["producer", "locations", locationId, "availability"] as const;
 

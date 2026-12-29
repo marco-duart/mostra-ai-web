@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import { StorePage } from "./pages/app/customer/StorePage";
 import { TablePage } from "./pages/app/customer/TablePage";
 import { ScheduleServicePage } from "./pages/app/customer/ScheduleServicePage";
+import { MyAppointmentsPage } from "./pages/app/customer/MyAppointmentsPage";
 import { HomePage } from "./pages/HomePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
@@ -49,6 +50,7 @@ export function App() {
       <Route path="/excluir-conta" element={<AccountDeletionPage />} />
       {/* Endereço antigo, já cadastrado em fichas de loja de aplicativos. */}
       <Route path="/account-deletion" element={<Navigate to="/excluir-conta" replace />} />
+      <Route path="/meus-agendamentos" element={<MyAppointmentsPage />} />
       <Route path="/:slug/mesa/:token" element={<TablePage />} />
       <Route path="/:slug/agendar" element={<ScheduleServicePage />} />
       <Route path="/:slug" element={<StorePage />} />

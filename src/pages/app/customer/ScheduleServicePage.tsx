@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Info, AlertTriangle, Instagram, MessageCircle } from "lucide-react";
+import { Info, Instagram, MessageCircle } from "lucide-react";
 import { styled } from "@/theme/stitches.config";
 import { PageContent } from "@/components/layout/PageContent";
 import { Section, SectionTitle, Card, Badge } from "@/components/ui/Card";
@@ -12,6 +12,15 @@ import { useStoreCatalog } from "@/hooks/useStoreCatalog";
 import { useAvailability } from "@/hooks/useAvailability";
 import { useCreateAppointmentMutation } from "@/hooks/useClientAppointmentMutations";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAvailableDays } from "@/hooks/useAvailableDays";
+import {
+  dateLabel,
+  endTime,
+  firstFreeDate,
+  groupSlots,
+  totalMinutes,
+  unavailableLabel,
+} from "@/lib/booking-logic";
 import { clearPendingAction, peekPendingSchedule, savePendingAction } from "@/auth/pending-action";
 import { sessionStore } from "@/auth/storage";
 import {
@@ -27,40 +36,6 @@ type ServiceGroup = "schedulable" | "estimate";
 
 const groupOf = (service: Product): ServiceGroup =>
   service.is_schedulable === true ? "schedulable" : "estimate";
-
-const NEXT_DAYS_COUNT = 21;
-
-function nextDays(count: number): Date[] {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return Array.from({ length: count }, (_, index) => {
-    const date = new Date(today);
-    date.setDate(date.getDate() + index);
-    return date;
-  });
-}
-
-function toDateParam(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-const WEEKDAY_LABELS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-
-function dateChipLabel(date: Date): string {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const dayMonth = `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}`;
-  if (date.getTime() === today.getTime()) return `Hoje, ${dayMonth}`;
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  if (date.getTime() === tomorrow.getTime()) return `Amanhã, ${dayMonth}`;
-  return `${WEEKDAY_LABELS[date.getDay()]}, ${dayMonth}`;
-}
-
-const NEXT_DAYS = nextDays(NEXT_DAYS_COUNT);
 
 const CenterState = styled("div", {
   display: "grid",
@@ -131,6 +106,10 @@ const Chip = styled("button", {
   fontSize: "$sm",
   fontWeight: "$medium",
   color: "$text",
+  minHeight: 40,
+  textAlign: "center",
+  "&:focus-visible": { boxShadow: "0 0 0 2px $colors$primaryBorder" },
+  "&:disabled": { opacity: 0.4, cursor: "not-allowed" },
   variants: {
     selected: {
       true: { backgroundColor: "$primary", color: "$primaryContrast", borderColor: "$primary" },
@@ -218,6 +197,21 @@ export function ScheduleServicePage() {
   const effectiveLocationId =
     selectedLocationId ?? (locations.length === 1 ? locations[0].id : null);
 
+  const available = useAvailableDays(
+    slug,
+    selectedGroup === "schedulable" ? effectiveLocationId : null,
+    selectedGroup === "schedulable" ? selectedServiceIds : [],
+  );
+  const days = available.data?.mode === "slots" ? available.data.days : null;
+  // Sem escolha (ou com o dia escolhido sem vaga), mostra o primeiro dia com horário.
+  useEffect(() => {
+    if (!days) return;
+    if (selectedDate && days.some((day) => day.date === selectedDate && day.free > 0)) return;
+    setSelectedDate(firstFreeDate(days));
+    setSelectedSlot(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [days]);
+
   const availability = useAvailability(
     slug,
     selectedGroup === "schedulable" ? effectiveLocationId : null,
@@ -301,6 +295,10 @@ export function ScheduleServicePage() {
       setCreated(true);
     } catch (err) {
       setGlobalError(appointmentErrorMessage(err));
+      // O horário pode ter sido ocupado: busca a lista de novo.
+      setSelectedSlot(null);
+      available.refresh();
+      availability.refresh();
     }
   }
 
@@ -398,27 +396,36 @@ export function ScheduleServicePage() {
     store.theme_secondary_color,
   ) as React.CSSProperties;
 
+  const picked = services.filter((service) => selectedServiceIds.includes(service.id));
+  const minutes = totalMinutes(picked.map((s) => ({ duration: s.duration_minutes })));
+  const whenText =
+    selectedGroup === "schedulable" && selectedDate && selectedSlot
+      ? `${dateLabel(selectedDate)}, ${selectedSlot} às ${endTime(selectedSlot, minutes)}`
+      : null;
+  const locationName = locations.find((l) => l.id === effectiveLocationId)?.name;
+
   if (created) {
     return (
       <div style={themeVars}>
         <PageContent>
           <Section>
             <Card>
-              <SuccessTitle>
+              <SuccessTitle role="status">
                 {selectedGroup === "estimate"
                   ? "Pedido de orçamento enviado!"
-                  : "Agendamento solicitado!"}
+                  : "Pedido de horário enviado!"}
               </SuccessTitle>
               <p>
-                {selectedGroup === "estimate"
-                  ? `${store.name} vai avaliar seu pedido e te informar um prazo estimado por e-mail.`
-                  : `${store.name} precisa confirmar o horário. Você receberá a confirmação por e-mail.`}
+                <strong>Situação: aguardando a confirmação de {store.name}.</strong>
               </p>
               <p>
-                <strong>Não é possível cancelar por aqui.</strong> Caso precise cancelar ou alterar,
-                fale diretamente com {store.name}.
+                {picked.map((s) => s.name).join(", ")}
+                {whenText ? ` · ${whenText}` : ""}
               </p>
+              <p>Você recebe a resposta por e-mail.</p>
               <ContactLinks>
+                <SecondaryLinkButton to="/meus-agendamentos">Meus agendamentos</SecondaryLinkButton>
+                <SecondaryLinkButton to={`/${slug}`}>Voltar para a loja</SecondaryLinkButton>
                 {store.whatsapp && (
                   <ContactLink
                     href={formatWhatsappHref(store.whatsapp)}
@@ -438,9 +445,6 @@ export function ScheduleServicePage() {
                   </ContactLink>
                 )}
               </ContactLinks>
-              <div style={{ marginTop: 20 }}>
-                <SecondaryLinkButton to={`/${slug}`}>Voltar para a loja</SecondaryLinkButton>
-              </div>
             </Card>
           </Section>
         </PageContent>
@@ -456,6 +460,7 @@ export function ScheduleServicePage() {
       <PageContent>
         <Section>
           <BackLink to={`/${slug}`}>← Voltar para {store.name}</BackLink>
+          {signedIn && <BackLink to="/meus-agendamentos">Meus agendamentos</BackLink>}
           <SectionTitle>Agendar serviço</SectionTitle>
 
           <NoticeBox>
@@ -519,27 +524,41 @@ export function ScheduleServicePage() {
                 </FieldGroup>
               )}
 
-              {selectedGroup === "schedulable" && (
+              {selectedGroup === "schedulable" && !effectiveLocationId && (
+                <p>Escolha o local para ver os dias disponíveis.</p>
+              )}
+
+              {selectedGroup === "schedulable" && effectiveLocationId && (
                 <FieldGroup>
-                  <FieldLabel>Data</FieldLabel>
-                  <ChipRow>
-                    {NEXT_DAYS.map((date) => {
-                      const dateParam = toDateParam(date);
-                      return (
+                  <FieldLabel>Dia</FieldLabel>
+                  {available.loading && <p>Procurando dias livres...</p>}
+                  {available.error && <FieldError>{available.error}</FieldError>}
+                  {days && !firstFreeDate(days) && (
+                    <p>
+                      Não há horário livre nos próximos dias.
+                      {store.whatsapp ? " Fale com a loja pelo WhatsApp." : ""}
+                    </p>
+                  )}
+                  {days && (
+                    <ChipRow>
+                      {days.map((day) => (
                         <Chip
-                          key={dateParam}
+                          key={day.date}
                           type="button"
-                          selected={dateParam === selectedDate}
+                          disabled={day.free === 0}
+                          aria-pressed={day.date === selectedDate}
+                          selected={day.date === selectedDate}
                           onClick={() => {
-                            setSelectedDate(dateParam);
+                            setSelectedDate(day.date);
                             setSelectedSlot(null);
                           }}
                         >
-                          {dateChipLabel(date)}
+                          {dateLabel(day.date)}
+                          {day.free === 0 ? ` · ${unavailableLabel(day.reason)}` : ""}
                         </Chip>
-                      );
-                    })}
-                  </ChipRow>
+                      ))}
+                    </ChipRow>
+                  )}
 
                   {selectedDate && (
                     <>
@@ -548,20 +567,26 @@ export function ScheduleServicePage() {
                       {availability.status === "success" &&
                         availability.data.mode === "slots" &&
                         (availability.data.slots.length > 0 ? (
-                          <ChipRow>
-                            {availability.data.slots.map((slot) => (
-                              <Chip
-                                key={slot}
-                                type="button"
-                                selected={slot === selectedSlot}
-                                onClick={() => setSelectedSlot(slot)}
-                              >
-                                {slot}
-                              </Chip>
-                            ))}
-                          </ChipRow>
+                          groupSlots(availability.data.slots).map((period) => (
+                            <div key={period.title}>
+                              <FieldLabel as="span">{period.title}</FieldLabel>
+                              <ChipRow>
+                                {period.slots.map((slot) => (
+                                  <Chip
+                                    key={slot}
+                                    type="button"
+                                    aria-pressed={slot === selectedSlot}
+                                    selected={slot === selectedSlot}
+                                    onClick={() => setSelectedSlot(slot)}
+                                  >
+                                    {slot}
+                                  </Chip>
+                                ))}
+                              </ChipRow>
+                            </div>
+                          ))
                         ) : (
-                          <p>Nenhum horário livre nesse dia. Tente outra data.</p>
+                          <p>Nenhum horário livre nesse dia. Escolha outro.</p>
                         ))}
                       {availability.status === "error" && (
                         <FieldError>{availability.message}</FieldError>
@@ -630,13 +655,18 @@ export function ScheduleServicePage() {
                 </NoticeBox>
               )}
 
-              <NoticeBox>
-                <AlertTriangle size={18} />
-                <span>
-                  Não é possível cancelar por aqui. Caso precise cancelar, fale diretamente com{" "}
-                  {store.name} (WhatsApp/Instagram no topo da página da loja).
-                </span>
-              </NoticeBox>
+              {canSubmit && (
+                <Card aria-label="Resumo">
+                  <strong>Confira antes de enviar</strong>
+                  <p>{picked.map((service) => service.name).join(", ")}</p>
+                  {whenText && <p>{whenText}</p>}
+                  {locations.length > 1 && locationName && <p>{locationName}</p>}
+                  <small>
+                    {store.name} precisa confirmar. Você pode cancelar depois em &quot;Meus
+                    agendamentos&quot;.
+                  </small>
+                </Card>
+              )}
 
               {globalError && <FieldError>{globalError}</FieldError>}
 
@@ -652,7 +682,7 @@ export function ScheduleServicePage() {
                     ? "Entrar para enviar"
                     : selectedGroup === "estimate"
                       ? "Enviar pedido de orçamento"
-                      : "Solicitar agendamento"}
+                      : "Confirmar pedido de horário"}
               </Button>
               {!signedIn && status !== "loading" && (
                 <Button

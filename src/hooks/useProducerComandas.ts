@@ -43,6 +43,14 @@ export function useCloseProducerComandaMutation() {
   });
 }
 
+export function useReopenProducerComandaMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: UUID) => comandaService.reopen(id),
+    onSettled: () => qc.invalidateQueries({ queryKey: baseKey }),
+  });
+}
+
 /** Gera (ou reabre) o Pix da comanda. O código e o QR ficam só na tela que chamou, nunca no cache. */
 export function useCreateProducerPixMutation() {
   const qc = useQueryClient();

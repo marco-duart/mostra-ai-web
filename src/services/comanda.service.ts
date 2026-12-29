@@ -214,6 +214,9 @@ export const comandaService = {
     return normalizeComandaPayment(data);
   },
 
+  async reopen(id: UUID): Promise<void> {
+    await api.post(`/api/v1/producer/comandas/${id}/reopen`, {});
+  },
   async cancelPix(id: UUID): Promise<PixInfo | null> {
     const { data } = await api.post<{ pix?: unknown }>(
       `/api/v1/producer/comandas/${id}/pix/cancel`,

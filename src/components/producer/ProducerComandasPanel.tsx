@@ -15,7 +15,9 @@ import {
   useProducerComandaQuery,
   useProducerComandaReportQuery,
   useProducerComandasQuery,
+  useReopenProducerComandaMutation,
 } from "@/hooks/useProducerComandas";
+import { PAID_REOPEN_MESSAGE, REOPEN_CONFIRM_MESSAGE, reopenOffer } from "@/lib/comanda-reopen";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProducerStoreQuery } from "@/hooks/useProducerStore";
 import { useCloseProducerTableMutation } from "@/hooks/useProducerTables";
@@ -198,6 +200,18 @@ function ComandaDetailCard({ comanda }: { comanda: ComandaDetail }) {
   const badge = comandaPaymentBadge(comanda.payment);
   const refund = refundNotice(comanda.payment);
   const paidAt = formatBrazilDateTime(comanda.payment.paidAt);
+  const reopen = useReopenProducerComandaMutation();
+  const reopening = reopenOffer(comanda.status, comanda.payment);
+
+  const onReopen = async () => {
+    if (!window.confirm(REOPEN_CONFIRM_MESSAGE)) return;
+    try {
+      await reopen.mutateAsync(comanda.id);
+      toast.success("Comanda reaberta.");
+    } catch (err) {
+      toast.error(parseApiMessage(err));
+    }
+  };
 
   const onClose = async () => {
     if (!window.confirm("Fechar esta comanda esquecida? Fica registrado que quem fechou foi você."))
@@ -331,6 +345,17 @@ function ComandaDetailCard({ comanda }: { comanda: ComandaDetail }) {
       ) : null}
       {pixOpen ? (
         <PixChargeDialog comandaId={comanda.id} onClose={() => setPixOpen(false)} />
+      ) : null}
+
+      {reopening.kind === "button" ? (
+        <div style={{ marginTop: 16 }}>
+          <Button variant="secondary" onClick={onReopen} disabled={reopen.isPending}>
+            {reopen.isPending ? "Reabrindo..." : "Reabrir comanda"}
+          </Button>
+        </div>
+      ) : null}
+      {reopening.kind === "paid" ? (
+        <ProducerMuted style={{ marginTop: 12 }}>{PAID_REOPEN_MESSAGE}</ProducerMuted>
       ) : null}
 
       {isOpen ? (

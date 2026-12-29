@@ -20,6 +20,7 @@ export function useAvailability(
 ) {
   const [state, setState] = useState<FetchState>({ status: "idle" });
   const serviceIdsKey = serviceIds.join(",");
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     if (!slug || !locationId || !date || serviceIds.length === 0) {
@@ -43,7 +44,7 @@ export function useAvailability(
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug, locationId, date, serviceIdsKey]);
+  }, [slug, locationId, date, serviceIdsKey, version]);
 
-  return state;
+  return { ...state, refresh: () => setVersion((v) => v + 1) };
 }

@@ -108,8 +108,9 @@ export function TermsPage() {
                 sistema.
               </li>
               <li>
-                <strong>Agendamentos:</strong> dependem da aprovação do negócio e não podem ser
-                cancelados pelo site. Para cancelar, fale direto com o negócio.
+                <strong>Agendamentos:</strong> dependem da aprovação do negócio. Você pode cancelar
+                pelo site ou pelo app até o horário marcado; depois disso, fale direto com o
+                negócio.
               </li>
               <li>
                 <strong>Plano:</strong> o {SITE.brand} é gratuito com limites. Limites maiores vêm
