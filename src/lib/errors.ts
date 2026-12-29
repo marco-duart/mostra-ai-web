@@ -102,9 +102,8 @@ export function orgProblemFromError(error: unknown): OrgProblem | null {
 const CODE_MESSAGES: Record<string, string> = {
   UNAUTHENTICATED: "Sua sessão acabou. Entre de novo para continuar.",
   ACCOUNT_DISABLED:
-    "Esta conta está desativada. Fale com o suporte da Maaxis se achar que é um engano.",
-  MAAXIS_UNAVAILABLE:
-    "Não conseguimos falar com a sua conta Maaxis agora. Tente de novo em instantes.",
+    "Esta conta está desativada. Fale com o suporte da M.A. Axis se achar que é um engano.",
+  MAAXIS_UNAVAILABLE: "Não conseguimos acessar sua conta agora. Tente de novo em instantes.",
   ORG_SUSPENDED: "Conta suspensa. Fale com a M.A. Axis.",
   APP_NOT_ACTIVE: "O MostraAi não está ativo para esta empresa.",
   NOT_A_MEMBER: "Você não faz parte desta empresa.",

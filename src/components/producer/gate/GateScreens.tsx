@@ -50,8 +50,7 @@ export function EntryScreen({ returnTo = "/producer" }: { returnTo?: string }) {
           </AuthButton>
         </AuthActions>
         <AuthNote>
-          Uma conta só para todos os sistemas da Maaxis. Se você já usa o Dita, o Profyla ou o
-          Rasttro, é a mesma.
+          Você pode usar o mesmo e-mail e senha em outros aplicativos da M.A. Axis.
         </AuthNote>
       </AuthBody>
     </AuthCard>
@@ -66,11 +65,11 @@ export function SessionProblemScreen({ kind }: { kind: "disabled" | "unavailable
     return (
       <AuthCard
         title="Conta desativada"
-        subtitle="Esta conta não pode entrar. Se você acha que é um engano, fale com o suporte da Maaxis."
+        subtitle="Esta conta não pode entrar. Se você acha que é um engano, fale com o suporte da M.A. Axis."
       >
         <AuthActions>
           <AuthLinkButton href={SUPPORT_WHATSAPP_HREF} target="_blank" rel="noreferrer">
-            Falar com a Maaxis
+            Falar com a M.A. Axis
           </AuthLinkButton>
           <AuthButton variant="ghost" onClick={() => void logout()}>
             <Ban size={14} style={{ verticalAlign: "-2px" }} /> Sair
@@ -83,7 +82,7 @@ export function SessionProblemScreen({ kind }: { kind: "disabled" | "unavailable
   return (
     <AuthCard
       title="Não foi possível entrar"
-      subtitle="Não conseguimos falar com a sua conta Maaxis agora. Verifique a internet e tente de novo em instantes."
+      subtitle="Não conseguimos acessar sua conta agora. Verifique a internet e tente de novo em instantes."
     >
       <AuthActions>
         <AuthButton onClick={() => void retry()}>

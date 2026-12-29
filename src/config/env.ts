@@ -19,6 +19,6 @@ export const maaxisEnv = {
   issuer: () => need("VITE_MAAXIS_ISSUER"),
   /** Identificação deste site no login. */
   clientId: () => need("VITE_MAAXIS_CLIENT_ID"),
-  /** Portal "Minha conta Maaxis"; `null` quando não configurado. */
+  /** Portal da conta; `null` quando não configurado. */
   portalUrl: (): string | null => read("VITE_MAAXIS_PORTAL_URL")?.replace(/\/+$/, "") ?? null,
 };

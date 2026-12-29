@@ -87,7 +87,10 @@ describe("mensagens de erro da API", () => {
     assert.equal(apiErrorCode(apiError(503, { code: "MAAXIS_UNAVAILABLE" })), "MAAXIS_UNAVAILABLE");
   });
   it("erros de conta têm texto próprio, em linguagem simples", () => {
-    assert.match(apiErrorMessage(apiError(503, { code: "MAAXIS_UNAVAILABLE" })), /conta Maaxis/);
+    assert.match(
+      apiErrorMessage(apiError(503, { code: "MAAXIS_UNAVAILABLE" })),
+      /acessar sua conta/,
+    );
     assert.match(apiErrorMessage(apiError(423, { code: "ORG_SUSPENDED" })), /suspensa/);
     assert.match(apiErrorMessage(apiError(409, { code: "ORG_DOCUMENT_TAKEN" })), /CPF ou CNPJ/);
     assert.match(apiErrorMessage(apiError(401, { code: "ACCOUNT_DISABLED" })), /desativada/);

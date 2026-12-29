@@ -160,7 +160,7 @@ const SecondaryLinkButton = styled(Link, {
 /**
  * Fluxo de "Agendar serviço" no site público. Escolhe serviço(s) → (se
  * agendável) localização/data/horário → confirma. Sem login, a seleção fica
- * guardada no sessionStorage, a pessoa entra (ou cria a conta Maaxis grátis) e,
+ * guardada no sessionStorage, a pessoa entra (ou cria a conta grátis) e,
  * na volta, a seleção é restaurada e enviada. Cria sempre com status PENDING -
  * ver ESPECIFICACAO-AGENDA.md em mostra-ai-server.
  */
@@ -302,7 +302,7 @@ export function ScheduleServicePage() {
     }
   }
 
-  /** Guarda a seleção e vai para a conta Maaxis (entrar ou criar conta grátis); ao voltar, ela é restaurada. */
+  /** Guarda a seleção e vai para o login (entrar ou criar conta grátis); ao voltar, ela é restaurada. */
   function goToLogin(kind: "login" | "signup") {
     const selection = currentSelection();
     if (!selection || !slug) return;
@@ -612,7 +612,7 @@ export function ScheduleServicePage() {
                 <NoticeBox>
                   <Info size={18} />
                   <span>
-                    Para enviar, você entra na sua conta Maaxis ou cria uma grátis, leva 1 minuto.
+                    Para enviar, você entra no MostraAi ou cria sua conta grátis, leva 1 minuto.
                     Depois volta para esta tela com tudo já preenchido e o pedido é enviado.
                   </span>
                 </NoticeBox>
