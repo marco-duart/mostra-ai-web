@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { styled } from "@/theme/stitches.config";
 import { ProducerPill } from "@/components/producer/ProducerUI";
 import {
-  novidadeBadge,
+  novidadeBadges,
   novidadeCta,
   novidadeImage,
   novidadePrice,
@@ -33,6 +33,8 @@ const Body = styled("div", {
   padding: "$4",
   flex: 1,
 });
+
+const Badges = styled("div", { display: "flex", flexWrap: "wrap", gap: "$1" });
 
 const Title = styled("h3", { margin: 0, fontSize: "$lg", lineHeight: 1.25 });
 
@@ -94,7 +96,7 @@ export function NovidadeCard({ novidade, onImpression, onClick }: NovidadeCardPr
     return () => observer.disconnect();
   }, [novidade.id]);
 
-  const badge = novidadeBadge(novidade.kind);
+  const badges = novidadeBadges(novidade);
   const image = novidadeImage(novidade);
   const price = novidadePrice(novidade);
   const cta = novidadeCta(novidade);
@@ -103,10 +105,12 @@ export function NovidadeCard({ novidade, onImpression, onClick }: NovidadeCardPr
     <Card ref={ref}>
       {image ? <Image src={image.url} alt={image.alt} loading="lazy" /> : null}
       <Body>
-        {badge ? (
-          <span>
-            <ProducerPill>{badge}</ProducerPill>
-          </span>
+        {badges.length > 0 ? (
+          <Badges>
+            {badges.map((badge) => (
+              <ProducerPill key={badge}>{badge}</ProducerPill>
+            ))}
+          </Badges>
         ) : null}
         <Title>{novidade.title}</Title>
         {novidade.subtitle ? <Muted>{novidade.subtitle}</Muted> : null}

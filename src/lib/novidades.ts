@@ -17,6 +17,8 @@ export interface Novidade {
   cta?: { label: string; url: string } | null;
   product?: { key: string; name: string; priceFromCents?: number | null } | null;
   promotedSystem?: { key: string; name: string } | null;
+  /** Função que só os Suportes têm; o painel só marca para quem está no gratuito. */
+  exclusive?: boolean;
   priority?: number;
   startsAt?: string | null;
   endsAt?: string | null;
@@ -59,6 +61,12 @@ export function novidadeBadge(kind: string): string | null {
   if (kind === "SYSTEM_PROMO") return "Da Maaxis";
   if (kind === "PHYSICAL_PRODUCT") return "Produto";
   return null;
+}
+
+/** Selos do card, na ordem: a origem e "Exclusivo" (função que o plano de quem vê ainda não tem). */
+export function novidadeBadges(novidade: Novidade): string[] {
+  const origin = novidadeBadge(novidade.kind);
+  return [...(origin ? [origin] : []), ...(novidade.exclusive === true ? ["Exclusivo"] : [])];
 }
 
 /** Só https: (wa.me também é https). javascript:, data:, http: e afins viram null. */
