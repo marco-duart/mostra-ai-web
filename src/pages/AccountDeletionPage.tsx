@@ -1,9 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Mail } from "lucide-react";
+import { DeleteAccountForm } from "@/components/account/DeleteAccountForm";
 import { PageContent } from "@/components/layout/PageContent";
+import { Button } from "@/components/ui/Button";
 import { Card, Section } from "@/components/ui/Card";
 import { SITE } from "@/constants/site";
 import { maaxisEnv } from "@/config/env";
+import { forgetSession } from "@/auth/session";
+import { useAuth } from "@/contexts/AuthContext";
+import { deletedNotice } from "@/lib/account";
 import { styled } from "@/theme/stitches.config";
 
 const Hero = styled("header", {
@@ -78,9 +83,38 @@ const LegalNote = styled("p", {
   fontSize: "$sm",
 });
 
+/** A exclusão pelo próprio site: pede o login e, com a pessoa dentro, a confirmação. */
+function DeleteHere() {
+  const { status, user, login } = useAuth();
+  const [accountDeleted, setAccountDeleted] = useState<boolean | null>(null);
+
+  async function finish(deleted: boolean) {
+    setAccountDeleted(deleted);
+    await forgetSession();
+  }
+
+  if (accountDeleted !== null) {
+    return <p role="status">{deletedNotice(accountDeleted)}</p>;
+  }
+  if (status === "loading") return <p>Carregando...</p>;
+  if (status !== "signedIn" || !user) {
+    return (
+      <div>
+        <Button onClick={() => void login("/excluir-conta")}>Entrar para excluir</Button>
+      </div>
+    );
+  }
+  return (
+    <>
+      <p>Você entrou como {user.email ?? user.name}.</p>
+      <DeleteAccountForm onDeleted={(deleted) => void finish(deleted)} />
+    </>
+  );
+}
+
 /**
- * Página pública de exclusão de conta exigida pela Google Play (uma URL por app). A conta do MostraAi é a conta
- * Maaxis: a exclusão acontece no portal da conta e vale para todos os sistemas.
+ * Página pública de exclusão de conta exigida pela Google Play. O cliente exclui só a conta do MostraAi; quem
+ * tem negócio usa a Conta Maaxis, que é a das empresas.
  */
 export function AccountDeletionPage() {
   useEffect(() => {
@@ -88,41 +122,51 @@ export function AccountDeletionPage() {
   }, []);
 
   const portal = maaxisEnv.portalUrl();
-  const privacyUrl = portal ? `${portal}/privacidade` : null;
+  const businessDeletionUrl = portal ? `${portal}/privacidade` : null;
 
   return (
     <PageContent>
       <Hero>
-        <Title>Excluir minha conta</Title>
+        <Title>Excluir minha conta do {SITE.brand}</Title>
         <Subtitle>
-          Você pode pedir a exclusão da sua conta e dos seus dados pessoais a qualquer momento.
+          Você pode excluir a sua conta e os seus dados pessoais a qualquer momento.
         </Subtitle>
       </Hero>
 
       <Section>
         <Card>
           <Body>
-            <h2>A sua conta é a conta Maaxis</h2>
-            <p>
-              Para usar o {SITE.brand} você entra com a sua conta Maaxis, a mesma usada em outros
-              sistemas da Maaxis (como Dita, Profyla e Rasttro). Por isso a exclusão é feita na
-              página da conta e vale para tudo de uma vez.
-            </p>
+            <h2>O que é excluído</h2>
+            <ul>
+              <li>Suas lojas favoritas.</li>
+              <li>Os avisos registrados nos seus aparelhos pelo app {SITE.brand}.</li>
+              <li>Seu nome, e-mail e WhatsApp guardados no {SITE.brand}.</li>
+            </ul>
 
-            <h2>Passo a passo</h2>
-            <ol>
-              <li>Abra a página de privacidade da sua conta Maaxis (botão abaixo).</li>
-              <li>Entre com o seu e-mail e a sua senha, se pedir.</li>
-              <li>Escolha &quot;Excluir minha conta&quot; e confirme.</li>
-            </ol>
-            {privacyUrl ? (
-              <ActionLink href={privacyUrl}>Abrir a página de exclusão da conta</ActionLink>
-            ) : null}
+            <h2>O que continua</h2>
+            <ul>
+              <li>
+                Pedidos e agendamentos já feitos ficam no histórico da loja, sem o seu nome. O que
+                você escreveu neles, inclusive um WhatsApp informado no pedido, continua lá.
+              </li>
+              <li>
+                Agendamentos marcados não são cancelados. Se não for mais, cancele antes em{" "}
+                <a href="/meus-agendamentos">Meus agendamentos</a>.
+              </li>
+              <li>
+                E-mail, senha, nome e WhatsApp valem também nos outros aplicativos da M.A. Axis em
+                que você usa o mesmo login: neles nada muda. Se você não usa nenhum outro, o login
+                também é apagado.
+              </li>
+              <li>Se você trabalha em uma loja, seu acesso de trabalho continua.</li>
+            </ul>
+
+            <h2>Como excluir</h2>
             <p>
-              Dentro do {SITE.brand} também dá para chegar lá: no painel, abra &quot;Loja&quot; e
-              toque em &quot;Excluir minha conta Maaxis&quot;; nos apps, vá em Perfil e toque em
-              &quot;Excluir minha conta&quot;.
+              No app {SITE.brand}, abra Perfil e toque em &quot;Excluir minha conta do
+              MostraAi&quot;. Ou exclua por aqui:
             </p>
+            <DeleteHere />
 
             <h2>Se não conseguir entrar</h2>
             <p>
@@ -134,18 +178,16 @@ export function AccountDeletionPage() {
               maaxis.tech@gmail.com
             </ActionLink>
 
-            <h2>O que é excluído</h2>
-            <ul>
-              <li>Dados da conta (nome, e-mail, telefone e foto).</li>
-              <li>
-                Favoritos, agendamentos e mensagens ligados à conta, e as notificações registradas
-                nos apps {SITE.brand}.
-              </li>
-              <li>
-                Se você é dono(a) de um negócio, a loja, os produtos, as categorias e as imagens do
-                cardápio deixam de existir junto com a empresa.
-              </li>
-            </ul>
+            <h2>Tem um negócio?</h2>
+            <p>
+              O painel da loja e os apps de produtor e de parceiro usam a Conta Maaxis, das
+              empresas. A exclusão completa dela é feita na página de privacidade da conta. Se você
+              é dono(a) de um negócio, a loja, os produtos, as categorias e as imagens do cardápio
+              deixam de existir junto com a empresa.
+            </p>
+            {businessDeletionUrl ? (
+              <ActionLink href={businessDeletionUrl}>Excluir a Conta Maaxis</ActionLink>
+            ) : null}
 
             <h2>O que pode ser mantido, e por quê</h2>
             <p>

@@ -1,3 +1,4 @@
+import { DELETE_CONFIRMATION } from "@/lib/account";
 import { api } from "@/lib/api";
 import { normalizePayments } from "@/lib/pix";
 import type { Me } from "@/types/maaxis";
@@ -14,4 +15,12 @@ export async function getMe(): Promise<Me> {
       payments: normalizePayments(org.payments),
     })),
   };
+}
+
+/** `DELETE /api/v1/me`: apaga a conta da pessoa no MostraAi. */
+export async function deleteMyAccount(): Promise<{ accountDeleted: boolean }> {
+  const { data } = await api.delete<{ accountDeleted: boolean }>("/api/v1/me", {
+    data: { confirmation: DELETE_CONFIRMATION },
+  });
+  return data;
 }

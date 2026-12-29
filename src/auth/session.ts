@@ -57,6 +57,13 @@ export async function refreshMe(): Promise<void> {
   authStore.setMe(await getMe());
 }
 
+/** Depois de excluir a conta: esquece a pessoa neste navegador (o servidor já encerrou as sessões). */
+export async function forgetSession(): Promise<void> {
+  queryClient.clear();
+  await maaxisAuth.clearLocalSession().catch(() => undefined);
+  authStore.setStatus("signedOut");
+}
+
 /** Troca a empresa em uso: o que estava em cache pertence à outra. */
 export function selectOrganization(orgId: string | null): void {
   authStore.selectOrg(orgId);
