@@ -146,8 +146,8 @@ export function AccountDeletionPage() {
             <h2>O que continua</h2>
             <ul>
               <li>
-                Pedidos e agendamentos já feitos ficam no histórico da loja, sem o seu nome. O que
-                você escreveu neles, inclusive um WhatsApp informado no pedido, continua lá.
+                Pedidos e agendamentos já feitos ficam no histórico da loja, sem o seu nome e sem o
+                WhatsApp informado no pedido. As outras observações que você escreveu continuam lá.
               </li>
               <li>
                 Agendamentos marcados não são cancelados. Se não for mais, cancele antes em{" "}
