@@ -54,7 +54,7 @@ src/
     app/customer/TablePage.tsx   página de mesa (/:slug/mesa/:token)
     app/customer/ScheduleServicePage.tsx  agendamento (/:slug/agendar), ver "Agendamento de serviço"
     app/producer/*                painel do dono (resumo, loja, produtos, categorias, locais, equipe, mesas, agenda)
-    AccountDeletionPage.tsx      /excluir-conta (exigida pela Google Play): leva ao portal /privacidade
+    AccountDeletionPage.tsx      /excluir-conta (Google Play): o cliente exclui a conta do MostraAi ali mesmo (DELETE /me); negócio vai ao portal
     NotFoundPage.tsx, PrivacyPage.tsx, TermsPage.tsx, AboutPage.tsx, ContactPage.tsx, CancellationPage.tsx
   components/
     store/StoreCatalogView.tsx    corpo do catálogo - COMPARTILHADO entre StorePage e TablePage. Loja fora do ar
@@ -123,7 +123,7 @@ Fluxo completo em `ScheduleServicePage.tsx` (um arquivo só, página grande e au
 `POST /client/appointments`. Sempre nasce com status PENDING.
 
 - **Sem login** ao confirmar: a seleção vai para o `sessionStorage` (`auth/pending-action.ts`), a pessoa vai para
-  a conta Maaxis ("Entrar para enviar" ou "Criar conta grátis") e volta para `/:slug/agendar`; a seleção é
+  o login ("Entrar para enviar" ou "Criar conta grátis") e volta para `/:slug/agendar`; a seleção é
   restaurada e o pedido é enviado sozinho (se a conta tem WhatsApp). O antigo cadastro inline com CPF e senha
   (`/auth/register`) acabou.
 - **Conta sem WhatsApp**: a tela pede o número antes de enviar. O servidor não tem rota para gravar o telefone da
