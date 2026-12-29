@@ -1,3 +1,4 @@
+import { ExclusiveBadge } from "@/components/producer/ExclusiveBadge";
 import {
   ProducerCard,
   ProducerMuted,
@@ -62,11 +63,14 @@ export function PlanCard() {
                 borderRadius: 12,
                 padding: 12,
                 backgroundColor: "#212125",
-                opacity: item.enabled ? 1 : 0.7,
+                display: "grid",
+                gap: 4,
+                justifyItems: "start",
               }}
             >
               <ProducerMuted>{item.label}</ProducerMuted>
-              <strong>{item.value}</strong>
+              <strong style={{ opacity: item.enabled ? 1 : 0.7 }}>{item.value}</strong>
+              {item.exclusive ? <ExclusiveBadge /> : null}
             </div>
           ))}
         </div>

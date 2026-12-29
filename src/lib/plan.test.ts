@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Entitlement } from "../types/maaxis.ts";
-import { hasPrioritySupport, planItems, planLimitCta, planSummary } from "./plan.ts";
+import { allowsFeature, planItems, planLimitCta, planSummary } from "./plan.ts";
 
 const free: Entitlement = {
   planKey: "gratuito",
@@ -13,6 +13,9 @@ const free: Entitlement = {
     "mostra-ai.max_locations": 10,
     "mostra-ai.max_tables": 2,
     "mostra-ai.comanda": false,
+    "catalog.stock": false,
+    "mostra-ai.payments": false,
+    "mostra-ai.appointments": true,
     "support.priority": false,
   },
 };
@@ -27,6 +30,9 @@ const premium: Entitlement = {
     "mostra-ai.max_locations": 20,
     "mostra-ai.max_tables": -1,
     "mostra-ai.comanda": true,
+    "catalog.stock": true,
+    "mostra-ai.payments": true,
+    "mostra-ai.appointments": true,
     "support.priority": true,
   },
 };
@@ -44,11 +50,24 @@ describe("plano da empresa", () => {
   it("lista o que está liberado, com 'Sem limite' para -1", () => {
     const items = planItems(premium);
     assert.equal(items.find((i) => i.key === "mostra-ai.max_tables")?.value, "Sem limite");
-    assert.equal(items.find((i) => i.key === "mostra-ai.comanda")?.value, "Liberada");
+    assert.equal(items.find((i) => i.key === "mostra-ai.comanda")?.value, "Liberado");
     const freeItems = planItems(free);
     assert.equal(freeItems.find((i) => i.key === "catalog.max_products")?.value, "30");
     assert.equal(freeItems.find((i) => i.key === "mostra-ai.comanda")?.enabled, false);
     assert.equal(freeItems.find((i) => i.key === "mostra-ai.comanda")?.value, "Só no Suporte Axis");
+  });
+  it("o selo 'Exclusivo' fica só no que o plano não tem", () => {
+    const exclusive = (entitlement: Entitlement) =>
+      planItems(entitlement)
+        .filter((item) => item.exclusive)
+        .map((item) => item.key);
+    assert.deepEqual(exclusive(free), ["mostra-ai.comanda", "catalog.stock", "mostra-ai.payments"]);
+    assert.deepEqual(exclusive(premium), []);
+  });
+  it("função bloqueada só quando o plano diz que não", () => {
+    assert.equal(allowsFeature(free, "mostra-ai.comanda"), false);
+    assert.equal(allowsFeature(premium, "mostra-ai.comanda"), true);
+    assert.equal(allowsFeature(null, "mostra-ai.comanda"), true);
   });
   it("sem direito carregado, não inventa nada", () => {
     assert.deepEqual(planItems(null), []);
@@ -63,8 +82,16 @@ describe("botão do aviso de limite (contrato §9)", () => {
     assert.ok(cta.href.startsWith("https://wa.me/5562994069668?text="));
     assert.match(decodeURIComponent(cta.href), /Bar do Zé/);
   });
-  it("com suporte prioritário: 'Pedir ajuda ao Suporte Axis'", () => {
-    assert.equal(hasPrioritySupport(premium), true);
-    assert.equal(planLimitCta(premium, info, "Bar do Zé").label, "Pedir ajuda ao Suporte Axis");
+  it("quem paga pede ajuda, nos dois níveis do Suporte", () => {
+    const essential = {
+      ...premium,
+      features: { ...premium.features, "support.priority": false },
+    };
+    for (const entitlement of [premium, essential]) {
+      assert.equal(
+        planLimitCta(entitlement, info, "Bar do Zé").label,
+        "Pedir ajuda ao Suporte Axis",
+      );
+    }
   });
 });

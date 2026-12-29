@@ -19,6 +19,7 @@ import {
 } from "@/hooks/useProducerComandas";
 import { PAID_REOPEN_MESSAGE, REOPEN_CONFIRM_MESSAGE, reopenOffer } from "@/lib/comanda-reopen";
 import { useAuth } from "@/contexts/AuthContext";
+import { COMANDA_FEATURE, allowsFeature } from "@/lib/plan";
 import { useProducerStoreQuery } from "@/hooks/useProducerStore";
 import { useCloseProducerTableMutation } from "@/hooks/useProducerTables";
 import {
@@ -72,6 +73,8 @@ function formatDiscount(type: "PERCENT" | "AMOUNT", value: number): string {
   return type === "PERCENT" ? `${String(value).replace(".", ",")}%` : formatPrice(value);
 }
 
+/** `403 PLAN_LIMIT` da Comanda Digital: os garçons não lançam, mas o histórico continua aqui. */
+const COMANDA_BLOCKED = { feature: COMANDA_FEATURE, limit: null, current: null } as const;
 const FORGOTTEN_MS = 12 * 3_600_000;
 
 const cardStyle = {
@@ -421,6 +424,8 @@ export function ProducerComandasPanel() {
   const [preset, setPreset] = useState<Preset>("today");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
+  const { currentOrg } = useAuth();
+  const comandaAllowed = allowsFeature(currentOrg?.entitlement, COMANDA_FEATURE);
 
   const range = useMemo(
     () => rangeFor(PRESETS.find((p) => p.value === preset)?.days ?? 0),
@@ -435,6 +440,7 @@ export function ProducerComandasPanel() {
 
   return (
     <ProducerStack>
+      {comandaAllowed ? null : <PlanLimitNotice limit={COMANDA_BLOCKED} />}
       <ProducerGrid>
         <ProducerCard>
           <ProducerSectionTitle>Comandas</ProducerSectionTitle>

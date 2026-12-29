@@ -5,6 +5,7 @@ import type { PlanLimitInfo } from "./errors.ts";
 const AXIS_WHATSAPP = "5562994069668";
 
 export const PREMIUM_PLAN_KEY = "suporte-axis";
+export const COMANDA_FEATURE = "mostra-ai.comanda";
 
 export function isPremium(entitlement: Entitlement | null | undefined): boolean {
   return entitlement?.effectivePlan === PREMIUM_PLAN_KEY;
@@ -46,6 +47,8 @@ export interface PlanItem {
   value: string;
   /** Recurso ligado (ou com limite acima de zero). */
   enabled: boolean;
+  /** Função que só o Suporte Axis tem: ganha o selo "Exclusivo". */
+  exclusive: boolean;
 }
 
 const LIMITS: { key: string; label: string }[] = [
@@ -57,7 +60,9 @@ const LIMITS: { key: string; label: string }[] = [
 ];
 
 const TOGGLES: { key: string; label: string }[] = [
-  { key: "mostra-ai.comanda", label: "Comanda digital" },
+  { key: COMANDA_FEATURE, label: "Comanda digital" },
+  { key: "catalog.stock", label: "Controle de estoque" },
+  { key: "mostra-ai.payments", label: "Pix na comanda" },
   { key: "mostra-ai.appointments", label: "Agenda de serviços" },
 ];
 
@@ -74,18 +79,29 @@ export function planItems(entitlement: Entitlement | null | undefined): PlanItem
       label,
       value: value === -1 ? "Sem limite" : String(value),
       enabled: value !== 0,
+      exclusive: false,
     });
   }
   for (const { key, label } of TOGGLES) {
     const value = features[key];
     if (typeof value !== "boolean") continue;
-    items.push({ key, label, value: value ? "Liberada" : "Só no Suporte Axis", enabled: value });
+    items.push({
+      key,
+      label,
+      value: value ? "Liberado" : "Só no Suporte Axis",
+      enabled: value,
+      exclusive: !value,
+    });
   }
   return items;
 }
 
-export function hasPrioritySupport(entitlement: Entitlement | null | undefined): boolean {
-  return entitlement?.features["support.priority"] === true;
+/** O plano libera esta função? Sem saber o plano, deixa tentar: quem decide é o servidor. */
+export function allowsFeature(
+  entitlement: Entitlement | null | undefined,
+  feature: string,
+): boolean {
+  return entitlement?.features?.[feature] !== false;
 }
 
 export interface PlanLimitCta {
@@ -93,19 +109,19 @@ export interface PlanLimitCta {
   href: string;
 }
 
-/** Botão do aviso de limite: "Falar com a M.A. Axis" (ou "Pedir ajuda ao Suporte Axis" quando já há prioridade). */
+/** Botão do aviso de limite: "Falar com a M.A. Axis" (ou "Pedir ajuda ao Suporte Axis" para quem já é pagante). */
 export function planLimitCta(
   entitlement: Entitlement | null | undefined,
   info: PlanLimitInfo,
   businessName: string,
 ): PlanLimitCta {
-  const priority = hasPrioritySupport(entitlement);
+  const premium = isPremium(entitlement);
   const what = info.feature ? ` (${info.feature})` : "";
-  const text = priority
+  const text = premium
     ? `Olá! Sou da empresa ${businessName} e preciso de ajuda com o plano do MostraAi${what}.`
     : `Olá! Sou da empresa ${businessName} e quero conhecer o Suporte Axis para liberar mais no MostraAi${what}.`;
   return {
-    label: priority ? "Pedir ajuda ao Suporte Axis" : "Falar com a M.A. Axis",
+    label: premium ? "Pedir ajuda ao Suporte Axis" : "Falar com a M.A. Axis",
     href: `https://wa.me/${AXIS_WHATSAPP}?text=${encodeURIComponent(text)}`,
   };
 }

@@ -6,6 +6,8 @@ import { parseApiMessage } from "@/utils/apiMessage";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/Button";
 import { FieldGroup, FieldLabel, Input } from "@/components/ui/Input";
+import { COMANDA_FEATURE, allowsFeature } from "@/lib/plan";
+import { ExclusiveBadge } from "@/components/producer/ExclusiveBadge";
 import { ProducerComandasPanel } from "@/components/producer/ProducerComandasPanel";
 import { ProducerShell } from "@/components/producer/ProducerShell";
 import {
@@ -234,6 +236,7 @@ function TableDetail({ table }: { table: ProducerTable }) {
 
 export function ProducerTablesPage() {
   const planLimit = usePlanLimit();
+  const { currentOrg } = useAuth();
   const tablesQuery = useProducerTablesQuery();
   const locationsQuery = useProducerLocationsQuery();
   const createTable = useCreateProducerTableMutation();
@@ -297,7 +300,7 @@ export function ProducerTablesPage() {
           />
         </ProducerCard>
 
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Button
             variant={view === "tables" ? "primary" : "secondary"}
             onClick={() => setView("tables")}
@@ -310,6 +313,7 @@ export function ProducerTablesPage() {
           >
             Comandas
           </Button>
+          {allowsFeature(currentOrg?.entitlement, COMANDA_FEATURE) ? null : <ExclusiveBadge />}
         </div>
 
         {view === "comandas" ? <ProducerComandasPanel /> : null}
